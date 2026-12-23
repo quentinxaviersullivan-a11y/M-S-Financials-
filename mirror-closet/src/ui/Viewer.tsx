@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import * as THREE from 'three';
 import type { Piece, Slot } from '../domain/types';
+import { DrawnFigure, DrawnGarment } from './Drawn';
 import { aim, frame, studio } from '../three/studio';
 import { cloth, cover, make, type Worn } from '../three/wardrobe';
 
@@ -31,7 +32,7 @@ class Stage {
   private job: Promise<void> = Promise.resolve(); private wanted: Piece[] = []; private focus: Slot | null = null;
   yaw; spin = 0; held = false; home: number | null;
 
-  constructor(private canvas: HTMLCanvasElement, private solo: boolean, dark: boolean, private ready: () => void) {
+  constructor(private canvas: HTMLCanvasElement, private solo: boolean, dark: boolean, private ready: () => void, private failed: () => void) {
     this.s = studio(canvas, dark);
     this.s.scene.add(this.turn);
     this.view = { target: new THREE.Vector3(0, 0.92, 0), distance: 7, elevation: 0.05 };
@@ -54,7 +55,7 @@ class Stage {
   set(pieces: Piece[]) {
     this.wanted = pieces;
     // One change at a time; only the latest request matters.
-    this.job = this.job.then(() => (this.wanted === pieces && this.alive ? this.apply(pieces) : undefined)).catch((e) => console.error(e));
+    this.job = this.job.then(() => (this.wanted === pieces && this.alive ? this.apply(pieces) : undefined)).catch((e) => { console.error(e); if (!this.worn.length && this.alive) this.failed(); });
   }
 
   look(slot: Slot | null) { this.focus = slot; this.compose(); this.wake(); }
@@ -205,12 +206,13 @@ export function Viewer({ pieces, solo = false, focus = null, dark = false, label
   const stage = useRef<Stage | null>(null);
   const press = useRef<{ x: number; y: number; at: number; moved: boolean; last: number } | null>(null);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const el = host.current!;
     const canvas = document.createElement('canvas');
     el.append(canvas);
-    const s = new Stage(canvas, solo, dark, () => setReady(true));
+    const s = new Stage(canvas, solo, dark, () => setReady(true), () => setFailed(true));
     stage.current = s;
     const ro = new ResizeObserver(() => s.resize(el.clientWidth, el.clientHeight));
     ro.observe(el);
@@ -267,6 +269,8 @@ export function Viewer({ pieces, solo = false, focus = null, dark = false, label
         e.stopPropagation();
         s.home = (s.home ?? s.yaw) + (e.key === 'ArrowLeft' ? -0.6 : 0.6);
         s.wake();
-      }} />
+      }}>
+      {failed && (solo ? <DrawnGarment piece={pieces[0]} /> : <DrawnFigure pieces={pieces} />)}
+    </div>
   );
 }
