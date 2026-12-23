@@ -4,7 +4,7 @@ import { lastWorn } from '../domain/dates';
 import { colorName, pair, slotOf, wearing } from '../domain/matching';
 import { DRESS_NAME, SLOT_NAME, TYPES, type Dress, type GarmentType, type Item, type Slot } from '../domain/types';
 import { change, current, useCloset } from '../store';
-import { Garment } from '../ui/Figure';
+import { Garment, Live } from '../ui/Figure';
 import { Icon } from '../ui/icons';
 import { Segmented, costPerWear, money } from '../ui/parts';
 import { readPhoto } from '../ui/photo';
@@ -70,7 +70,7 @@ function PieceSheet({ id, onClose }: { id: string } & Close) {
     <Sheet title={i.name} hideTitle onClose={onClose}>
       {(close) => (
         <div className="detail">
-          <span className="pic big"><Garment piece={i} /></span>
+          <div className="pic big">{i.photo ? <Garment piece={i} /> : <Live solo pieces={[i]} label={i.name} />}</div>
           <h2>{i.name}</h2>
           <p className="soft">{DRESS_NAME[i.dress]} · {i.wash ? 'In the wash' : lastWorn(i.last)}</p>
           <dl className="stats">
@@ -148,18 +148,18 @@ function FormSheet({ sheet, onClose }: { sheet: SheetName & { kind: 'form' } } &
         };
         return (
           <form onSubmit={submit}>
-            <label className="photo">
-              <Garment piece={{ type: f.type, color: f.color, photo: f.photo }} />
-              <span className="photo-cta"><Icon name="camera" size={18} />{f.photo ? 'Change photo' : 'Add a photo'}</span>
-              <input id="piece-photo" type="file" accept="image/*" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-            </label>
+            <div className="photo">
+              {f.photo ? <Garment piece={{ type: f.type, color: f.color, photo: f.photo }} /> : <Live solo pieces={[{ id: 'draft', name: f.name || suggestName(f), type: f.type, color: f.color, dress: f.dress, price: 0 }]} />}
+              <label className="photo-cta"><Icon name="camera" size={18} />{f.photo ? 'Change photo' : 'Add a photo'}
+              <input id="piece-photo" type="file" accept="image/*" onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ''; }} /></label>
+            </div>
             <p className="soft center" role="status">{note || 'Lay it flat and fill the frame. The color fills in for you.'}</p>
 
             <fieldset className="types">
               <legend>Type</legend>
               {(Object.keys(TYPES) as GarmentType[]).map((t) => (
                 <button type="button" key={t} aria-pressed={f.type === t} onClick={() => set({ type: t, ...(mode === 'edit' ? {} : { dress: USUAL[t] ?? 1 }) })}>
-                  <span><Garment piece={{ type: t, color: f.color }} /></span>{TYPES[t][0]}
+                  <span><Garment piece={{ type: t, color: '#9a9a9f' }} /></span>{TYPES[t][0]}
                 </button>
               ))}
             </fieldset>

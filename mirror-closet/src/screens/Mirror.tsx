@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { blocked, wornToday } from '../domain/actions';
 import { day } from '../domain/dates';
-import { findPiece, wearing } from '../domain/matching';
+import { findPiece } from '../domain/matching';
 import { OCCASIONS, SLOTS, SLOT_NAME } from '../domain/types';
-import { dressFor, resolve, shuffle, status, swipe, wearToday } from '../outfit';
+import { dressFor, resolve, shuffle, status, wearToday } from '../outfit';
 import { useCloset } from '../store';
-import { Figure } from '../ui/Figure';
+import { OutfitStage } from '../ui/OutfitStage';
 import { useNow } from '../ui/hooks';
 import { Icon } from '../ui/icons';
 import { Segmented } from '../ui/parts';
@@ -74,7 +74,7 @@ export function Mirror() {
           <a className="round" href="#today" aria-label="Close mirror"><Icon name="close" /></a>
         </div>
       </header>
-      <div className="mirror-figure"><Figure pieces={wearing(s)} onSwipe={swipe} /></div>
+      <div className="mirror-figure"><OutfitStage dark choose={false} /></div>
       <footer>
         <dl>
           {SLOTS.map((k) => {

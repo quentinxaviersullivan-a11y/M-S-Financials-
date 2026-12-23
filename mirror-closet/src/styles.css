@@ -84,19 +84,31 @@ small { font-size: 14px; letter-spacing: -.006em; color: var(--soft); display: b
 .row b { font-weight: 600; font-variant-numeric: tabular-nums }
 .thumb { width: 52px; height: 52px; border-radius: 14px; background: var(--shelf); display: grid; place-items: center; overflow: hidden }
 .thumb > svg:not(.icon) { width: 42px; height: 42px }
-.thumb img, .pic img { width: 100%; height: 100%; object-fit: cover }
+.thumb .photo-img, .pic .photo-img { width: 100%; height: 100%; object-fit: cover }
 
 /* ---- today ---- */
-.stage, .mini { background: linear-gradient(light-dark(#f7f7f9, #2c2c2f), light-dark(#ececf0, #161618)) }
+.mini { background: linear-gradient(light-dark(#f7f7f9, #2c2c2f), light-dark(#ececf0, #1a1a1c)) }
+/* A seamless studio sweep: the page itself becomes the backdrop and floor. */
+.stage::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent, light-dark(#eeeef2, #1c1c1f) 74%, light-dark(#e6e6eb, #161618) 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22% 78%, transparent) }
 .today { display: grid; gap: 16px }
-.stage { position: relative; border-radius: 32px; height: clamp(300px, calc(100svh - 440px), 620px); padding: 18px 0 36px; overflow: hidden }
+.stage { position: relative; margin: 0 -20px; height: clamp(320px, calc(100svh - 424px), 660px); overflow: hidden }
 .figure { display: block; width: 100%; height: 100%; overflow: visible }
-.figure.live { touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none }
-.figure.live:active { cursor: grabbing }
-.garment { transition: transform .4s var(--ease), opacity .3s }
-.stage .garment, .mirror .garment { animation: appear .4s var(--ease) }
-.stage .from-right, .mirror .from-right { animation-name: from-right }
-.stage .from-left, .mirror .from-left { animation-name: from-left }
+.outfit-stage { position: relative; width: 100%; height: 100% }
+.viewer { position: relative; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; outline-offset: -4px; border-radius: 28px }
+.outfit-stage .viewer { height: calc(100% - 34px); mask-image: linear-gradient(transparent, #000 36px) }
+.outfit-stage:has(.changer) .viewer { mask-image: linear-gradient(transparent, #000 36px calc(100% - 70px), transparent) }
+.mirror .changer { background: #2c2c2ee0 }
+.viewer:active { cursor: grabbing }
+.viewer canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .7s }
+.viewer.ready canvas { opacity: 1 }
+.shot { width: 100%; height: 100%; object-fit: contain; animation: appear .4s; display: block }
+.shot.wait { animation: none }
+.changer { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; width: max-content; max-width: calc(100% - 24px); padding: 4px; border-radius: 30px; background: var(--glass); backdrop-filter: saturate(1.8) blur(20px); -webkit-backdrop-filter: saturate(1.8) blur(20px); box-shadow: 0 6px 28px #00000024, 0 0 0 .5px var(--line); animation: pop .4s var(--ease) }
+.changer > button:not(.changer-name) { width: 44px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 24px }
+.changer-name { min-height: 48px; padding: 0 8px; text-align: center; line-height: 1.2; display: grid; align-content: center; min-width: 132px }
+.changer-name strong { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.changer-name small { font-size: 13px }
+.changer-out { color: var(--soft); border-left: .5px solid var(--line) }
 .hint { position: absolute; inset: auto 0 14px; text-align: center; font-size: 13px; color: var(--soft); pointer-events: none }
 .plan .rows { margin: 10px 0 }
 .status { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 12px; font-size: 15px }
@@ -111,7 +123,7 @@ small { font-size: 14px; letter-spacing: -.006em; color: var(--soft); display: b
 .recent .section-head { margin-top: 16px }
 .strip { display: flex; gap: 12px; overflow-x: auto; margin: 0 -20px; padding: 4px 20px; scrollbar-width: none }
 .strip li { flex: 0 0 104px; text-align: center }
-.mini { display: block; height: 164px; border-radius: 20px; padding: 14px 0 10px; margin-bottom: 8px }
+.mini { display: block; height: 176px; border-radius: 20px; padding: 8px 0 6px; margin-bottom: 8px }
 
 /* ---- closet ---- */
 .filters { display: grid; gap: 12px; margin-bottom: 24px }
@@ -124,13 +136,15 @@ input::placeholder { color: var(--soft); opacity: 1 }
 .tile { display: block; width: 100%; border-radius: 22px }
 .tile strong { display: block; font-size: 15px; font-weight: 600; margin-top: 10px; line-height: 1.3 }
 .pic { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 22px; background: var(--shelf); overflow: hidden }
+.pic > .shot { padding: 7%; transition: transform .5s var(--ease) }
+.thumb .shot { padding: 3px }
 .pic > svg { width: 74%; height: 78%; transition: transform .5s var(--ease) }
 .tile.dim .pic > * { opacity: .38 }
 .three .tile strong { font-size: 13px; font-weight: 500; margin-top: 6px }
 .three .pic { border-radius: 18px }
 .tile[aria-pressed='true'] .pic { box-shadow: inset 0 0 0 2px var(--ink) }
 .pic .tick { position: absolute; right: 8px; top: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center }
-@media (hover: hover) { .tile:not(:disabled):hover .pic > svg { transform: scale(1.05) } .bar nav a:hover, .text:hover { color: var(--ink) } .primary:not(:disabled):hover, .secondary:hover { opacity: .86 } }
+@media (hover: hover) { .tile:not(:disabled):hover .pic > :is(svg, .shot) { transform: scale(1.05) } .bar nav a:hover, .text:hover { color: var(--ink) } .primary:not(:disabled):hover, .secondary:hover { opacity: .86 } }
 
 /* ---- laundry ---- */
 .calm { display: grid; justify-items: center; gap: 10px; text-align: center; padding: 40px 24px; background: var(--tile); border-radius: 24px; color: var(--soft); font-size: 15px }
@@ -180,8 +194,8 @@ input::placeholder { color: var(--soft); opacity: 1 }
 .sheet form { display: grid; gap: 18px }
 .detail { display: grid; gap: 10px; text-align: center }
 .detail .actions { margin-top: 2px }
-.pic.big { aspect-ratio: auto; height: min(34svh, 300px); background: none; margin-top: -36px; pointer-events: none }
-.pic.big img { object-fit: contain; border-radius: 22px }
+.pic.big { display: block; aspect-ratio: auto; height: min(42svh, 400px); background: none; margin-top: 0 }
+.pic.big .photo-img { object-fit: contain; border-radius: 22px }
 .pic.big > svg { height: 94% }
 .stats { display: flex; justify-content: center; margin: 12px 0 }
 .stats div { flex: 1; padding: 0 8px }
@@ -189,18 +203,21 @@ input::placeholder { color: var(--soft); opacity: 1 }
 .stats dd { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums }
 .stats dt { font-size: 13px; color: var(--soft) }
 
-.photo { position: relative; display: grid; place-items: center; height: 220px; border-radius: 24px; background: var(--shelf); overflow: hidden; cursor: pointer }
+.photo { position: relative; display: grid; place-items: center; height: 300px; border-radius: 24px; background: linear-gradient(light-dark(#f7f7f9, #2c2c2f), light-dark(#ececf0, #1a1a1c)); overflow: hidden }
+.photo .viewer { position: absolute; inset: 8px 0 56px; width: auto; height: auto }
 .photo > svg { height: 146px; width: 60%; margin-bottom: 44px }
 .photo img { width: 100%; height: 100%; object-fit: contain }
-.photo-cta { position: absolute; bottom: 12px; display: flex; gap: 8px; align-items: center; min-height: 36px; padding: 0 16px; border-radius: 18px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600 }
-.photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
-.photo:focus-within { outline: 2px solid var(--ink); outline-offset: 3px }
+.photo-cta { position: absolute; bottom: 12px; display: flex; gap: 8px; align-items: center; min-height: 36px; padding: 0 16px; border-radius: 18px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600; cursor: pointer }
+.photo-cta::after { content: ''; position: absolute; inset: -4px }
+.photo input { position: absolute; inset: 0; opacity: 0; width: 100%; pointer-events: none }
+.photo-cta:focus-within { outline: 2px solid var(--ink); outline-offset: 3px }
 .sheet form > p { margin-top: -6px; font-size: 14px }
 .types { border: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px }
 .types legend { font-size: 15px; color: var(--soft); margin-bottom: 8px }
 .types button { display: grid; justify-items: center; gap: 4px; padding: 10px 2px 8px; font-size: 13px; text-align: center; border-radius: 16px }
 .types button span { height: 44px; width: 100% }
 .types svg { width: 100%; height: 100% }
+.types button span { height: 58px }
 .types [aria-pressed='true'] { background: var(--fill); font-weight: 600 }
 .fields { background: var(--tile); border-radius: 18px; padding: 0 16px }
 .fields label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; white-space: nowrap }
@@ -258,7 +275,7 @@ input::placeholder { color: var(--soft); opacity: 1 }
   .page { padding: 32px 32px 96px }
   .page-head { margin-bottom: 28px }
   .today { grid-template-columns: minmax(0, 1.1fr) minmax(320px, 1fr); column-gap: clamp(32px, 5vw, 72px); padding-top: 16px }
-  .stage { height: calc(100svh - var(--bar) - 48px); min-height: 520px; max-height: 860px; border-radius: 36px; padding: 32px 0 52px }
+  .stage { height: calc(100svh - var(--bar) - 48px); min-height: 520px; max-height: 980px; margin: 0 }
   .plan { display: block; align-self: center }
   .today .page-head { margin-bottom: 24px }
   .today .plan > .rows { margin: 14px 0 6px }
@@ -279,8 +296,7 @@ input::placeholder { color: var(--soft); opacity: 1 }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) } }
 @keyframes fade { from { opacity: 0 } }
 @keyframes appear { from { opacity: 0 } }
-@keyframes from-right { from { opacity: 0; transform: translateX(90px) } }
-@keyframes from-left { from { opacity: 0; transform: translateX(-90px) } }
+@keyframes pop { from { opacity: 0; transform: translate(-50%, 12px) scale(.94) } }
 @keyframes sheet-up { from { transform: translateY(100%) } }
 @keyframes sheet-in { from { opacity: 0; transform: scale(.96) } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }

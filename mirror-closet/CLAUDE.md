@@ -9,6 +9,9 @@ Step 1 of the build order is done: a React and TypeScript app built with Vite. N
 - `src/domain/`: rules as pure functions, no React or browser APIs except `storage.ts`. Tests in `tests/`.
 - `src/store.ts`: the one store. `change(fn, message)` applies a pure change, saves it, and offers Undo when given a message.
 - `src/outfit.ts`: outfit behavior shared by Today and the mirror.
+- `src/three/`: the live 3D clothes. `wardrobe.ts` loads a garment, tints it to the piece's color and adds its weave; `studio.ts` is the light, floor and camera; `snapshot.ts` takes the pictures used in tiles, so they match the live figure.
+- `src/ui/Viewer.tsx` is the figure you can turn. `Figure.tsx` chooses between live 3D, a picture and, without WebGL, the drawings in `Drawn.tsx`. three.js loads only when needed.
+- `public/wear/`: the models, made by `tools/garments/`. Each type has one model; pieces differ by color. See its README before changing them.
 - `src/screens/` and `src/ui/`: interface. `src/styles.css` holds every style and token.
 - Routes are plain hashes: `#today`, `#closet`, `#laundry`, `#shop`, `#history`, `#mirror`.
 - `prototype/index.html`: the original single-file prototype, kept for reference. Its saved data (`mirror-closet-v1`) is converted to `mirror-closet-v2` on first load.
@@ -16,7 +19,7 @@ Step 1 of the build order is done: a React and TypeScript app built with Vite. N
 Run `npm test` and `npm run build` before committing.
 
 Not real yet:
-- The mirror shows a drawn figure, not the owner.
+- The mirror shows a mannequin, not the owner. Clothes are models of each type in the piece's color, not the owner's own garments.
 - Only color is read from a photo. The name is suggested from color and type; the owner picks the type.
 - Shop items in the sample closet are invented. There are no store listings.
 - Data lives in one browser. Tabs sync with each other; devices do not.
@@ -26,7 +29,7 @@ Not real yet:
 - Minimalist, elegant and intuitive, at the level of Apple's own apps.
 - The clothes are the only color. The interface is ink, white and one gray. Orange is only for warnings.
 - One filled button per view or card. Details and rare actions go in a sheet.
-- Act on the thing itself: swipe or tap the garment. Every gesture also has a visible button.
+- Act on the thing itself: drag the figure to turn it, tap a garment to move in and change it. Every gesture also has a visible button.
 - Anything that changes the closet can be undone. No confirmation dialogs.
 - Mirror ground is pure black, since black pixels are what reflect behind two-way glass.
 - System font on Apple devices, Inter elsewhere. Light and dark, 44 px targets, reduced motion respected.

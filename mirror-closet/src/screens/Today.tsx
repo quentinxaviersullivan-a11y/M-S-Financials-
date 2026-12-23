@@ -1,10 +1,11 @@
 import { day, dayName } from '../domain/dates';
 import { blocked, wornToday } from '../domain/actions';
-import { findPiece, wearing } from '../domain/matching';
+import { findPiece } from '../domain/matching';
 import { OCCASIONS, SLOTS, SLOT_NAME } from '../domain/types';
-import { dressFor, resolve, shuffle, status, swipe, wearToday } from '../outfit';
+import { dressFor, resolve, shuffle, status, wearToday } from '../outfit';
 import { useCloset } from '../store';
 import { Figure } from '../ui/Figure';
+import { OutfitStage } from '../ui/OutfitStage';
 import { useNow } from '../ui/hooks';
 import { Icon } from '../ui/icons';
 import { Empty, Segmented, Thumb } from '../ui/parts';
@@ -15,7 +16,6 @@ export function Today() {
   const open = useSheet();
   const now = useNow();
   const today = day(0, now);
-  const pieces = wearing(s);
   const worn = wornToday(s, today);
   const state = status(s, today);
 
@@ -31,8 +31,7 @@ export function Today() {
   return (
     <main className="page today">
       <section className="stage" aria-label="Your outfit">
-        <Figure pieces={pieces} onSwipe={swipe} onTap={(slot) => open({ kind: 'pick', slot })} />
-        <p className="hint">Swipe a piece to change it</p>
+        <OutfitStage />
       </section>
 
       <section className="plan">
