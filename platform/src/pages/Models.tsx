@@ -6,7 +6,7 @@ import { parseEntry, spread } from '../lib/calc'
 import { big, num, pct } from '../lib/format'
 import { applySource, attempt, canEditVersion, need, scopeOf, toast, uid, useCan, useS } from '../store'
 import { modelDeltas, modelEnv, modelHistory, setModel, stepModel } from '../actions'
-import { ask, Dialog, Empty, ExportBtn, Head, Lab, More, Panel, Sel, Tabs } from '../ui/kit'
+import { ask, Dialog, useGuard, Empty, ExportBtn, Head, Lab, More, Panel, Sel, Tabs } from '../ui/kit'
 import { SCol, Sheet, SRow } from '../ui/sheet'
 
 const FMT: Record<LFmt, string> = { number: 'Number', decimal: 'Decimal', pct: 'Percentage', ccy: 'US dollars' }
@@ -77,6 +77,7 @@ function Values({ m, calc, can }: { m: Module; calc: Calc; can: boolean }) {
 
 function Blueprint({ m, calc, can }: { m: Module; calc: Calc; can: boolean }) {
   const md = useS().model, [sel, setSel] = useState(m.lines[0]?.id ?? ''), l = m.lines.find(x => x.id === sel), [d, setD] = useState<LineItem | null>(null), e = d && l && d.id === l.id ? d : l, ta = useRef<HTMLTextAreaElement>(null), [q, setQ] = useState('')
+  useGuard(!!d && !!l && JSON.stringify(d) !== JSON.stringify(l))
   const pick = (id: string) => { const go = () => { setD(null); setSel(id) }; if (d && l && JSON.stringify(d) !== JSON.stringify(l)) ask('Leave without saving?', `Changes to ${l.name} will be lost.`, 'Leave', go); else go() }
   const up = (p: Partial<LineItem>) => setD({ ...e!, ...p }), dup = !!e && m.lines.some(x => x.id !== e.id && x.name.toLowerCase() === e.name.trim().toLowerCase())
   const err = useMemo(() => { if (!e?.formula) return null; try { const t: Module = { ...m, lines: m.lines.map(x => (x.id === e.id ? e : x)) }, md2 = { ...md, modules: md.modules.map(x => (x.id === m.id ? t : x)) }; deps(md2, t, e.formula); return new Calc(md2, calc.env).problem(t, e) } catch (x) { if (x instanceof ModelError) return x; throw x } }, [e, md])

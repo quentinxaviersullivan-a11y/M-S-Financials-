@@ -210,3 +210,7 @@ code, .mono { font: 12.5px/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospa
 .opts { border: 0; margin: 0; padding: 0; display: grid; } .opts label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; } .opts span { flex: 1; } .opts b { font-weight: 500; display: block; } .opts small { color: var(--ink2); } .opts em { font-style: normal; font-variant-numeric: tabular-nums; } .opts input { margin-top: 3px; accent-color: var(--accent); }
 
 .item > .btn { flex: none; } .split { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+dialog select.cell { min-width: 96px; } dialog td:first-child select.cell { min-width: 170px; } dialog form > div:has(table), dialog .scroll { overflow-x: auto; }
+.bar select { max-width: 124px; }
+@media (max-width: 1050px) { .bp { flex: none; } .bpe { overflow: visible; } }
+@media (max-width: 1050px) { .page.fill.stackable > .side2 > .panel, .page.fill.stackable > .side3 > .panel { height: auto; min-height: min-content; } .page.fill.stackable > .side2 > .panel:first-child { min-height: 0; } }

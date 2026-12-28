@@ -81,6 +81,11 @@ export function Dialog({ title, onClose, children, wide, submit, submitLabel, fo
 }
 let setAsk: (a: { title: string; text: string; label: string; run: () => void } | null) => void = () => { }
 export const ask = (title: string, text: string, label: string, run: () => void) => setAsk({ title, text, label, run })
+let unsaved = 0
+/** Leaving the page while `on` is true asks first. */
+export function useGuard(on: boolean) { useEffect(() => { if (!on) return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); unsaved++; addEventListener('beforeunload', f); return () => { unsaved--; removeEventListener('beforeunload', f) } }, [on]) }
+export const guarded = () => unsaved > 0
+export const leaveThen = (run: () => void) => (unsaved ? ask('Leave without saving?', 'Your changes will be lost.', 'Leave', run) : run())
 export function AskHost() {
   const [a, sa] = useState<Parameters<typeof setAsk>[0]>(null); setAsk = sa
   return a && <Dialog title={a.title} submitLabel={a.label} danger onClose={() => sa(null)} submit={() => { sa(null); a.run() }}><p>{a.text}</p></Dialog>

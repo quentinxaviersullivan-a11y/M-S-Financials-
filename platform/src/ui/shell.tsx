@@ -3,8 +3,8 @@ import { ArrowLeftRight, BookOpen, Boxes, Building2, CalendarCheck, ChartSpline,
 import { ACCOUNTS, Basis, BASES, Ccy, ENTITIES, monthLabel, REGIONS, REPORT_CCYS, range, yearOf, LAST_ACTUAL, basisMonths, basisLabel } from '../model/dims'
 import { LIVE } from '../model/engine'
 import { Scale } from '../lib/format'
-import { blocked, can, getState, nav, roleName, scopeOf, set, setCtx, setUI, State, switchUser, useS, useUI, user, Perm } from '../store'
-import { AskHost, Avatar, Empty, MenuHost, openMenu, Sel, Toasts } from './kit'
+import { blocked, can, getState, getUI, nav, roleName, scopeOf, set, setCtx, setUI, State, switchUser, useS, useUI, user, Perm } from '../store'
+import { AskHost, Avatar, Empty, guarded, leaveThen, MenuHost, openMenu, Sel, Toasts } from './kit'
 import { DrillDrawer } from './drill'
 import { Overview } from '../pages/Overview'
 import { Statements } from '../pages/Statements'
@@ -82,8 +82,13 @@ function ContextBar({ show }: { show: string[] }) {
 const dark = (t: State['theme']) => t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
 export function App() {
   const s = useS(), u = useUI(x => x), g = useRef(0), main = useRef<HTMLElement>(null)
-  const [hash, setHash] = useState(() => location.hash.slice(1)), page = PAGES.find(p => p.id === hash) ?? PAGES[0], [sys, setSys] = useState(0)
-  useEffect(() => { const f = () => { setHash(location.hash.slice(1)); setUI({ drill: [], navOpen: false }) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  const [hash, setHash] = useState(() => location.hash.slice(1)), page = PAGES.find(p => p.id === hash) ?? PAGES[0], [sys, setSys] = useState(0), [visit, setVisit] = useState(0), at = useRef(page.id); at.current = page.id
+  useEffect(() => { const f = () => {
+    const to = location.hash.slice(1), go = () => { setHash(to); setUI({ drill: [], navOpen: false }) }
+    if (to === at.current || !guarded()) return go()
+    // Stay put until the person decides, and hold anything the new page was asked to open.
+    const intent = getUI().intent; history.replaceState(null, '', '#' + at.current); setUI({ intent: {}, navOpen: false }); leaveThen(() => { history.pushState(null, '', '#' + to); setUI({ intent }); go() })
+  }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   useEffect(() => { const m = matchMedia('(prefers-color-scheme: dark)'), f = () => setSys(x => x + 1); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
   useEffect(() => { document.documentElement.dataset.theme = dark(s.theme) ? 'dark' : 'light'; document.documentElement.dataset.density = s.density }, [s.theme, s.density, sys])
   useEffect(() => { main.current?.scrollTo(0, 0) }, [page.id])
@@ -106,7 +111,7 @@ export function App() {
   const isDark = dark(s.theme)
   return <div className={`app ${s.navSlim ? 'slim' : ''} ${u.navOpen ? 'navopen' : ''}`}>
     <aside className="side"><div className="brand"><i style={{ fontStyle: 'normal' }}>M&amp;S</i><span className={s.navSlim ? 'sr' : ''}>Financials</span></div>
-      <nav aria-label="Main">{GROUPS.map(gr => <div key={gr}><h2><button type="button" className="navh" aria-expanded={s.navSlim || !s.navShut.includes(gr)} onClick={() => set({ navShut: s.navShut.includes(gr) ? s.navShut.filter(x => x !== gr) : [...s.navShut, gr] })}>{gr}<ChevronDown size={12} /></button></h2>{pages.filter(p => p.group === gr && (s.navSlim || !s.navShut.includes(gr) || p === page)).map(p => <a key={p.id} href={'#' + p.id} className={`navi ${p === page ? 'on' : ''}`} aria-current={p === page ? 'page' : undefined} title={s.navSlim ? p.name : undefined} aria-label={p.name}>{p.icon}<span>{p.name}</span>{p.id === 'approvals' && mine > 0 && <b title={`${mine} awaiting you`}>{mine}</b>}</a>)}</div>)}</nav>
+      <nav aria-label="Main">{GROUPS.map(gr => <div key={gr}><h2><button type="button" className="navh" aria-expanded={s.navSlim || !s.navShut.includes(gr)} onClick={() => set({ navShut: s.navShut.includes(gr) ? s.navShut.filter(x => x !== gr) : [...s.navShut, gr] })}>{gr}<ChevronDown size={12} /></button></h2>{pages.filter(p => p.group === gr && (s.navSlim || !s.navShut.includes(gr) || p === page)).map(p => <a key={p.id} href={'#' + p.id} className={`navi ${p === page ? 'on' : ''}`} onClick={() => p === page && leaveThen(() => { setVisit(v => v + 1); setUI({ navOpen: false }) })} aria-current={p === page ? 'page' : undefined} title={s.navSlim ? p.name : undefined} aria-label={p.name}>{p.icon}<span>{p.name}</span>{p.id === 'approvals' && mine > 0 && <b title={`${mine} awaiting you`}>{mine}</b>}</a>)}</div>)}</nav>
       <footer><button type="button" className="navi" onClick={() => (innerWidth <= 760 ? setUI({ navOpen: false }) : set({ navSlim: !s.navSlim }))} aria-label={s.navSlim ? 'Expand navigation' : 'Collapse navigation'} title={s.navSlim ? 'Expand navigation ([)' : undefined}><PanelLeft {...I} /><span>Collapse</span></button></footer></aside>
     <div className="scrim" onClick={() => setUI({ navOpen: false })} />
     <div className="main">
@@ -116,7 +121,7 @@ export function App() {
         <button type="button" className="btn icon ghost" aria-label={isDark ? 'Use light theme' : 'Use dark theme'} title={isDark ? 'Use light theme' : 'Use dark theme'} onClick={() => set({ theme: isDark ? 'light' : 'dark' })}>{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
         <button type="button" className="who" aria-haspopup="menu" aria-label={`Viewing as ${me.name}. Switch user`} onClick={e => openMenu(e, [{ head: 'View as (demonstration sign-in)' }, ...s.users.map(x => ({ label: `${x.name}, ${roleName(x.role)}`, icon: <UserRound size={14} />, on: x.id === s.me, run: () => switchUser(x.id) }))])}><Avatar id={me.id} /><span><strong>{me.name}</strong><small>{roleName(me.role)}</small></span></button></div>
       {page.ctx && allowed ? <ContextBar show={page.ctx} /> : <div />}
-      <main ref={main} key={page.id + s.me} className={`page ${['statements', 'planning', 'ledger', 'audit', 'variance', 'approvals', 'models', 'trial', 'close', 'accounts', 'pipeline', 'customers', 'salessetup', 'reports'].includes(page.id) ? 'fill' : ''} ${['variance', 'approvals', 'models', 'reports'].includes(page.id) ? 'stackable' : ''}`}>
+      <main ref={main} key={page.id + s.me + visit} className={`page ${['statements', 'planning', 'ledger', 'audit', 'variance', 'approvals', 'models', 'trial', 'close', 'accounts', 'pipeline', 'customers', 'salessetup', 'reports'].includes(page.id) ? 'fill' : ''} ${['variance', 'approvals', 'models', 'reports'].includes(page.id) ? 'stackable' : ''}`}>
         <div className="printhead">M&amp;S Financials. {page.name}. {basisLabel(s.ctx.basis, s.ctx.period)}, {s.ctx.ccy}. Demonstration data.</div>
         {allowed ? <El /> : <Empty title={`${page.name} isn’t available to your role`} action={<button type="button" className="btn" onClick={() => nav('overview')}>Go to overview</button>}>An access administrator can grant it under Roles and access.</Empty>}
       </main>

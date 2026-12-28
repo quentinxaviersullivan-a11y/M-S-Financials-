@@ -8,7 +8,7 @@ import { pct, pts, SCALE } from '../lib/format'
 import { attempt, State, toast, uid, useCan, useIntent, useS, visible, scopeOf } from '../store'
 import { deleteReport, saveReport } from '../actions'
 import { openDrill } from '../ui/drill'
-import { ask, copyText, Empty, ExportBtn, Fig, Head, Lab, openMenu, Panel, Sel } from '../ui/kit'
+import { ask, copyText, leaveThen, useGuard, Empty, ExportBtn, Fig, Head, Lab, openMenu, Panel, Sel } from '../ui/kit'
 import { EntityOptions } from '../ui/shell'
 
 const verName = (s: State, v: string) => (v === LIVE ? 'Actual and forecast' : s.versions.find(x => x.id === v)?.name ?? 'Deleted version')
@@ -28,8 +28,9 @@ export function ReportTable({ r, small }: { r: Report; small?: boolean }) {
 export function Reports() {
   const s = useS(), can = useCan('report.edit'), [id, setId] = useState(s.reports[0]?.id ?? ''), saved = s.reports.find(r => r.id === id), [d, setD] = useState<Report | null>(null), [edit, setEdit] = useState(false), r = d ?? saved, sc = scopeOf(s)
   const fresh = (): Report => ({ id: uid('R'), name: 'New report', ent: 'CTX', ccy: 'CTX', by: s.me, rows: ['REV', 'GP', 'EBITDA', 'NI'], cols: [{ id: 'c1', kind: 'value', ver: LIVE, basis: 'YTD', shift: 0, ent: 'CTX' }] })
-  useIntent('reports', i => { if (i === 'new') { setD(fresh()); setEdit(true) } else { setD(null); setId(i) } })
+  useIntent('reports', i => leaveThen(() => { if (i === 'new') { setId(''); setD(fresh()); setEdit(true) } else { setD(null); setId(i) } }))
   const dirty = !!d && JSON.stringify(d) !== JSON.stringify(saved), to = (x: string) => { const go = () => { setD(null); setId(x); setEdit(false) }; dirty ? ask('Leave without saving?', `Changes to ${d!.name} will be lost.`, 'Leave', go) : go() }
+  useGuard(dirty)
   const up = (p: Partial<Report>) => setD({ ...r!, ...p }), col = (i: number, p: Partial<RCol>) => up({ cols: r!.cols.map((c, k) => (k === i ? { ...c, ...p } : c)) }), mv = <T,>(a: T[], i: number, k: number) => { const b = [...a], [x] = b.splice(i, 1); b.splice(i + k, 0, x); return b }
   const nid = () => { let i = 1; while (r!.cols.some(c => c.id === `c${i}`)) i++; return `c${i}` }, vals = r?.cols.filter(c => c.kind === 'value') ?? [], unread = r?.cols.some(c => c.kind !== 'value' && !(r.cols.some(x => x.id === c.a) && r.cols.some(x => x.id === c.b)))
   return <>
