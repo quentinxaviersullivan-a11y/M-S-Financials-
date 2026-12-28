@@ -1,0 +1,66 @@
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ACCT, ENTITIES, entity, INPUTS, JE_ACCTS, JE_BS, LAST_ACTUAL, monthShort, range, selName } from '../model/dims'
+import { JLine } from '../model/engine'
+import { allTxns, journalTxns, Txn } from '../model/ledger'
+import { RATES } from '../model/seed'
+import { big, day, full } from '../lib/format'
+import { attempt, Cond, nav, roleName, route, scopeOf, submitJournal, toast, useCan, useIntent, user, userName, useS, visible } from '../store'
+import { applyConds, Field, FilterBar } from '../ui/filter'
+import { copyText, Dialog, Empty, ExportBtn, Fig, Find, Head, openMenu, Seg, Status } from '../ui/kit'
+import { openDrill } from '../ui/drill'
+import { JLines } from './Approvals'
+
+type R = Txn & { rep: number }
+const FIELDS: Field<R>[] = [
+  { id: 'ent', label: 'Entity', type: 'pick', get: r => entity(r.ent).name, options: ENTITIES.map(e => e.name) },
+  { id: 'acct', label: 'Account', type: 'pick', get: r => ACCT[r.acct].name, options: [...INPUTS, ...JE_BS].map(a => ACCT[a].name) },
+  { id: 'month', label: 'Period', type: 'pick', get: r => monthShort(r.month), options: range(0, LAST_ACTUAL).reverse().map(monthShort) },
+  { id: 'date', label: 'Date', type: 'date', get: r => r.date }, { id: 'source', label: 'Source', type: 'pick', get: r => r.source, options: ['Billing', 'Payables', 'Payroll', 'Fixed assets', 'Manual journal'] },
+  { id: 'cc', label: 'Department', type: 'pick', get: r => r.cc, options: ['Commercial', 'Corporate', 'Digital', 'Engineering', 'Facilities', 'Field service', 'Group finance', 'IT', 'Manufacturing', 'Marketing', 'Sales', 'Supply chain'] },
+  { id: 'party', label: 'Party', type: 'text', get: r => r.party }, { id: 'desc', label: 'Description', type: 'text', get: r => r.desc },
+  { id: 'rep', label: 'Amount', type: 'num', get: r => r.rep }, { id: 'local', label: 'Local amount', type: 'num', get: r => r.amount },
+]
+const COLS: [string, string, boolean, (r: R) => string | number][] = [['date', 'Date', false, r => r.date], ['doc', 'Document', false, r => r.doc], ['ent', 'Entity', false, r => r.ent], ['acct', 'Account', false, r => ACCT[r.acct].code!], ['local', 'Local amount', true, r => r.amount], ['rep', '', true, r => r.rep], ['party', 'Party', false, r => r.party], ['desc', 'Description', false, r => r.desc], ['source', 'Source', false, r => r.source], ['cc', 'Department', false, r => r.cc]]
+export function Ledger() {
+  const s = useS(), can = useCan('journal.create'), ents = visible(s), { ccy } = s.ctx, [tab, setTab] = useState<'led' | 'je'>('led'), [q, setQ] = useState(''), [conds, setC] = useState<Cond[]>([]), [sort, setSort] = useState<[string, 1 | -1]>(['date', -1]), [form, setForm] = useState<{ id?: string } | null>(null)
+  useIntent('ledger', i => { if (i === 'new') { setTab('je'); setForm({}) } else if (i.edit) { setTab('je'); setForm({ id: i.edit }) } else { setTab('led'); setC(i.conds) } })
+  const dq = useDeferredValue(q)
+  const base = useMemo<R[]>(() => [...journalTxns(s.journals), ...allTxns()].filter(t => ents.includes(t.ent)).map(t => ({ ...t, rep: t.amount * RATES.ACT.avg[t.ccy][t.month] / RATES.ACT.avg[ccy][t.month] })), [s.journals, ents.join(), ccy])
+  const rows = useMemo(() => { const w = dq.toLowerCase().split(/\s+/).filter(Boolean), g = COLS.find(c => c[0] === sort[0])![3]; let r = applyConds(base, conds, FIELDS); if (w.length) r = r.filter(t => { const x = `${t.doc} ${t.party} ${t.desc} ${ACCT[t.acct].name} ${ACCT[t.acct].code} ${entity(t.ent).name} ${t.source} ${t.amount}`.toLowerCase(); return w.every(y => x.includes(y)) }); return [...r].sort((a, b) => { const x = g(a), y = g(b); return (x < y ? -1 : x > y ? 1 : 0) * sort[1] }) }, [base, conds, dq, sort])
+  const box = useRef<HTMLDivElement>(null), [top, setTop] = useState(0), [h, setH] = useState(600), RH = s.density === 'compact' ? 25 : 32
+  useLayoutEffect(() => { const el = box.current; if (!el) return; const ro = new ResizeObserver(() => setH(el.clientHeight)); ro.observe(el); return () => ro.disconnect() }, [tab])
+  useLayoutEffect(() => { box.current?.scrollTo(0, 0); setTop(0) }, [conds, dq, sort])
+  const i0 = Math.max(0, Math.floor(top / RH) - 8), i1 = Math.min(rows.length, i0 + Math.ceil(h / RH) + 18)
+  const accounts = new Set(rows.map(r => r.acct)), tot = accounts.size === 1 ? rows.reduce((t, r) => t + r.rep, 0) : NaN, js = s.journals.filter(j => ents.includes(j.ent))
+  const add = (field: string, value: string) => setC([...conds.filter(c => c.field !== field), { field, op: 'is', value }])
+  return <>
+    <Head title={tab === 'led' ? 'Ledger' : 'Adjusting journals'} sub={tab === 'led' ? `${selName(s.ctx.ent)}, January 2025 to November 2026. Income statement entries; increases are positive.` : 'November 2026 is open for adjustments'}>
+      <Seg label="View" value={tab} onChange={setTab} items={[{ id: 'led', label: 'Entries' }, { id: 'je', label: `Journals (${js.length})` }]} />{tab === 'led' && <Find value={q} onChange={setQ} placeholder="Search entries" />}
+      <ExportBtn name={tab === 'led' ? 'Ledger' : 'Journals'} sheets={() => tab === 'led' ? [{ name: 'Ledger', head: ['Date', 'Document', 'Entity', 'Account code', 'Account', 'Party', 'Description', 'Source', 'Department', 'Currency', 'Local amount', `Amount ${ccy}`], rows: rows.map(r => [r.date, r.doc, entity(r.ent).name, ACCT[r.acct].code!, ACCT[r.acct].name, r.party, r.desc, r.source, r.cc, r.ccy, r.amount, r.rep]), fmt: [...Array(10).fill('text'), 'n0', 'n0'] }] : [{ name: 'Journals', head: ['Journal', 'Entity', 'Description', 'Status', 'Account', 'Debit', 'Credit'], rows: js.flatMap(j => j.lines.map(l => [j.id, entity(j.ent).name, j.desc, j.status, ACCT[l.acct].name, l.dr || null, l.cr || null])), fmt: ['text', 'text', 'text', 'text', 'text', 'n0', 'n0'] }]} />
+      <button className="btn pri" disabled={!can} title={can ? undefined : 'Your role can’t prepare journals'} onClick={() => setForm({})}><Plus size={15} />New journal</button></Head>
+    {tab === 'led' ? <><FilterBar page="ledger" fields={FIELDS} conds={conds} set={setC} />
+      <section className="panel grow"><div className="scroll grow" ref={box} tabIndex={0} aria-label="Ledger entries" onScroll={e => setTop(e.currentTarget.scrollTop)}>{rows.length ? <table><thead><tr>{COLS.map(([id, l, n]) => <th key={id} className={n ? 'n' : ''} aria-sort={sort[0] === id ? (sort[1] > 0 ? 'ascending' : 'descending') : undefined}><button onClick={() => setSort([id, sort[0] === id ? (-sort[1] as 1 | -1) : n || id === 'date' ? -1 : 1])}>{l || ccy}{sort[0] === id && (sort[1] > 0 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button></th>)}</tr></thead><tbody>
+        {i0 > 0 && <tr style={{ height: i0 * RH }}><td colSpan={10} style={{ padding: 0, border: 0 }} /></tr>}
+        {rows.slice(i0, i1).map(r => <tr key={r.id} onContextMenu={e => openMenu(e, [{ label: 'Drill into this account', run: () => openDrill(r.acct, [r.month], r.ent) }, 'line', { label: `Only ${entity(r.ent).name}`, run: () => add('ent', entity(r.ent).name) }, { label: `Only ${ACCT[r.acct].name}`, run: () => add('acct', ACCT[r.acct].name) }, { label: `Only ${monthShort(r.month)}`, run: () => add('month', monthShort(r.month)) }, 'line', { label: 'Copy document number', run: () => copyText(r.doc) }, { label: 'Copy local amount', run: () => copyText(String(r.amount)) }])}><td>{day(r.date)}</td><td>{r.doc}</td><td>{entity(r.ent).name}</td><td><span className="code">{ACCT[r.acct].code}</span>{INPUTS.includes(r.acct) ? <button className="link" onClick={() => openDrill(r.acct, [r.month], r.ent)}>{ACCT[r.acct].name}</button> : ACCT[r.acct].name}</td><td className="n"><span className="muted">{r.ccy} </span><Fig v={r.amount} dp={0} /></td><td className="n"><Fig v={r.rep} dp={0} /></td><td>{r.party}</td><td>{r.desc}</td><td>{r.source}</td><td>{r.cc}</td></tr>)}
+        {i1 < rows.length && <tr style={{ height: (rows.length - i1) * RH }}><td colSpan={10} style={{ padding: 0, border: 0 }} /></tr>}</tbody></table> : <Empty title="No entries match" action={<button className="btn" onClick={() => { setC([]); setQ('') }}>Clear filters</button>}>Remove a filter or widen the search.</Empty>}</div>
+        <div className="foot"><span><b>{full(rows.length)}</b> of {full(base.length)} entries</span><span className="r">{Number.isFinite(tot) ? <>Total <b>{full(tot)} {ccy}</b></> : rows.length ? 'Filter to one account to see a total' : ''}</span></div></section></>
+      : <section className="panel grow"><div className="scroll grow">{js.length ? js.map(j => <details key={j.id} className="sec" style={{ borderTop: 0, borderBottom: '1px solid var(--line)' }}><summary style={{ cursor: 'pointer' }}><b style={{ fontWeight: 500 }}>{j.desc}</b> <Status s={j.status} /> <span className="muted">{j.id}, {entity(j.ent).name}, {j.lines[0] && big(j.lines.reduce((t, l) => t + l.dr, 0), entity(j.ent).ccy)}, {userName(j.by)}, {day(j.at)}</span></summary><div style={{ maxWidth: 640, margin: '8px 0' }}><JLines lines={j.lines} ccy={entity(j.ent).ccy} /></div><div style={{ display: 'flex', gap: 8 }}><button className="btn" onClick={() => nav('approvals', s.requests.find(r => r.ref === j.id)?.id)}>View approval</button>{j.status === 'Returned' && <button className="btn" disabled={!can} onClick={() => setForm({ id: j.id })}>Edit and resubmit</button>}</div></details>) : <Empty title="No journals for this entity">Create one to adjust November 2026.</Empty>}</div></section>}
+    {form && <JournalForm id={form.id} onClose={() => setForm(null)} done={() => { setForm(null); setTab('je') }} />}
+  </>
+}
+interface Ln { acct: string; dr: string; cr: string }
+function JournalForm({ id, onClose, done }: { id?: string; onClose: () => void; done: () => void }) {
+  const s = useS(), sc = scopeOf(s), old = s.journals.find(j => j.id === id), [ent, setE] = useState(old?.ent ?? (visible(s)[0] ?? sc[0])), [desc, setD] = useState(old?.desc ?? '')
+  const [ls, setL] = useState<Ln[]>(old?.lines.map(l => ({ acct: l.acct, dr: l.dr ? String(l.dr) : '', cr: l.cr ? String(l.cr) : '' })) ?? [{ acct: 'GA_PRO', dr: '', cr: '' }, { acct: 'ACC', dr: '', cr: '' }])
+  const N = (x: string) => { const n = Math.round(parseFloat(x.replace(/,/g, ''))); return n > 0 ? n : 0 }, dr = ls.reduce((t, l) => t + N(l.dr), 0), cr = ls.reduce((t, l) => t + N(l.cr), 0), c = entity(ent).ccy, usd = dr * RATES.ACT.avg[c][LAST_ACTUAL]
+  const up = (i: number, p: Partial<Ln>) => setL(ls.map((l, k) => (k === i ? { ...l, ...p } : l)))
+  const lines: JLine[] = ls.map(l => ({ acct: l.acct, dr: N(l.dr), cr: N(l.cr) })).filter(l => l.dr || l.cr)
+  return <Dialog wide title={old ? `Edit ${old.id}` : 'New adjusting journal'} submitLabel="Submit for approval" disabled={!desc.trim() || !dr || dr !== cr || lines.length < 2} onClose={onClose} submit={() => { const r = attempt(() => submitJournal(ent, desc.trim(), lines, old?.id)); if (r) { toast(`${r} submitted`); done() } }} foot={dr ? (dr === cr ? `Approved by ${route('Journal', usd, user(s).role).map(roleName).join(', then ')}` : <span className="bad">Out by {full(Math.abs(dr - cr))} {c}</span>) : undefined}>
+    <div className="cols c11"><label className="lab"><span>Entity</span><select className="in" value={ent} onChange={e => setE(e.target.value)}>{ENTITIES.filter(e => sc.includes(e.id)).map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label><label className="lab"><span>Period</span><input className="in" disabled value="November 2026 (open)" /></label></div>
+    <label className="lab"><span>Description</span><input className="in" autoFocus maxLength={100} value={desc} onChange={e => setD(e.target.value)} placeholder="What the journal corrects or accrues" /></label>
+    <div style={{ display: 'grid', gap: 6 }}><div className="jl muted"><span>Account</span><span style={{ textAlign: 'right' }}>Debit {c}</span><span style={{ textAlign: 'right' }}>Credit {c}</span><span /></div>
+      {ls.map((l, i) => <div className="jl" key={i}><select className="in" aria-label={`Line ${i + 1} account`} value={l.acct} onChange={e => up(i, { acct: e.target.value })}>{JE_ACCTS.map(a => <option key={a} value={a}>{ACCT[a].code} {ACCT[a].name}</option>)}</select><input className="in r" inputMode="numeric" aria-label={`Line ${i + 1} debit`} value={l.dr} onChange={e => up(i, { dr: e.target.value, cr: '' })} /><input className="in r" inputMode="numeric" aria-label={`Line ${i + 1} credit`} value={l.cr} onChange={e => up(i, { cr: e.target.value, dr: '' })} /><button type="button" className="btn icon ghost" aria-label={`Remove line ${i + 1}`} disabled={ls.length < 3} onClick={() => setL(ls.filter((_, k) => k !== i))}><Trash2 size={14} /></button></div>)}
+      <div className="jl" style={{ fontWeight: 600 }}><button type="button" className="link" style={{ justifySelf: 'start' }} onClick={() => setL([...ls, { acct: 'ACC', dr: cr > dr ? String(cr - dr) : '', cr: dr > cr ? String(dr - cr) : '' }])}>Add a balancing line</button><span style={{ textAlign: 'right', paddingRight: 8 }}>{full(dr)}</span><span style={{ textAlign: 'right', paddingRight: 8 }}>{full(cr)}</span></div></div>
+  </Dialog>
+}
