@@ -2,7 +2,7 @@ import { ClipboardEvent, KeyboardEvent, ReactNode, useEffect, useRef, useState }
 import { toast } from '../store'
 import { copyText, MenuItem, More, openMenu } from './kit'
 
-export interface SRow { key: string; label: ReactNode; text: string; depth?: number; cls?: string; tag?: ReactNode }
+export interface SRow { key: string; label: ReactNode; text: string; title?: string; depth?: number; cls?: string; tag?: ReactNode }
 export interface SCol { key: string; label: string; sub?: string; cls?: string }
 type P = [number, number]
 /** Editable grid: range selection, typing, paste, fill right, full keyboard control. The owner supplies values and applies changes. */
@@ -12,7 +12,7 @@ export function Sheet({ first, rows, cols, val, show, edit, can, parse, put, men
   parse: (r: number, c: number, text: string) => number | null; put: (list: [number, number, number][], what: string) => void
   menu?: (cells: P[], at: P) => MenuItem[]; foot?: ReactNode; onRow?: (r: number) => void
 }) {
-  const [a0, setA] = useState<P>([0, 0]), [b0, setB] = useState<P>([0, 0]), [ed, setEd] = useState<string | null>(null), [inBar, setBar] = useState(false), ref = useRef<HTMLDivElement>(null), drag = useRef(false)
+  const [a0, setA] = useState<P>([0, 0]), [b0, setB] = useState<P>([0, 0]), [ed, setEd] = useState<string | null>(null), [inBar, setBar] = useState(false), ref = useRef<HTMLDivElement>(null), drag = useRef(false), live = useRef(false); live.current = ed !== null
   const R = rows.length, C = cols.length, cl = (p: P): P => [Math.max(0, Math.min(R - 1, p[0])), Math.max(0, Math.min(C - 1, p[1]))], a = cl(a0), b = cl(b0)
   const r0 = Math.min(a[0], b[0]), r1 = Math.max(a[0], b[0]), c0 = Math.min(a[1], b[1]), c1 = Math.max(a[1], b[1])
   const cells: P[] = []; for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) cells.push([r, c])
@@ -21,8 +21,9 @@ export function Sheet({ first, rows, cols, val, show, edit, can, parse, put, men
   const move = (dr: number, dc: number, ext: boolean) => { const p = cl([b[0] + dr, b[1] + dc]); setB(p); if (!ext) setA(p) }
   const begin = (t?: string) => { const w = can(...b); if (w) return toast(w, 'bad'); setBar(false); setA(b); setEd(t ?? edit(...b)) }
   const commit = (mv: P, leaving = false) => {
-    if (ed === null) return
-    const n = parse(b[0], b[1], ed); if (n === null && ed.trim()) { toast(`“${ed}” isn’t a value.`, 'bad'); if (leaving) setEd(null); return }
+    if (ed === null || !live.current) return
+    const n = parse(b[0], b[1], ed); if (n === null && ed.trim()) { toast(`“${ed}” isn’t a value.`, 'bad'); if (leaving) { live.current = false; setEd(null) } return }
+    live.current = false // moving focus blurs the input, which would commit a second time
     setEd(null); if (n !== null && ed !== edit(...b)) put([[b[0], b[1], n]], 'Edited values'); move(mv[0], mv[1], false); if (!leaving) ref.current?.focus({ preventScroll: true })
   }
   const apply = (l: [number, number, number][], what: string) => { const ok = l.filter(([r, c]) => !can(r, c)); if (!ok.length) return toast(l.length ? can(l[0][0], l[0][1])! : 'Select two or more columns to fill across.', 'bad'); put(ok, what) }
@@ -53,7 +54,7 @@ export function Sheet({ first, rows, cols, val, show, edit, can, parse, put, men
     {bar && <div className="fbar"><b title={where}>{where}</b><input className="in" id="sheet-bar" aria-label="Cell value" disabled={!!lock || !some} title={lock ?? undefined} value={some ? ed ?? edit(...b) : ''} onFocus={() => { setBar(true); setA(b); setEd(edit(...b)) }} onChange={x => setEd(x.target.value)} onKeyDown={x => { if (x.key === 'Enter') { x.preventDefault(); commit([1, 0]) } else if (x.key === 'Escape') { setEd(null); ref.current?.focus() } }} onBlur={() => inBar && commit([0, 0], true)} /><More items={items} label="Selection actions" /></div>}
     <div className="scroll stick plan grow" ref={ref} tabIndex={0} role="grid" aria-label={label} onKeyDown={key} onPaste={paste} onCopy={x => { if (ed === null && some) { x.preventDefault(); x.clipboardData.setData('text/plain', tsv()); toast(`${cells.length} ${cells.length === 1 ? 'cell' : 'cells'} copied`) } }} onPointerUp={() => (drag.current = false)} onPointerLeave={() => (drag.current = false)}>
       <table><thead><tr><th>{first}</th>{cols.map(c => <th key={c.key} className={`n ${c.cls ?? ''}`}>{c.label}{c.sub && <small>{c.sub}</small>}</th>)}</tr></thead>
-        <tbody>{rows.map((q, r) => <tr key={q.key} className={q.cls}><td style={{ paddingLeft: 14 + (q.depth ?? 0) * 14 }} title={q.text}>{onRow ? <button className="rowb" onClick={() => onRow(r)}>{q.label}</button> : q.label}{q.tag}</td>{cols.map((c, k) => {
+        <tbody>{rows.map((q, r) => <tr key={q.key} className={q.cls}><td style={{ paddingLeft: 14 + (q.depth ?? 0) * 14 }} title={q.title ?? q.text}>{onRow ? <button type="button" className="rowb" onClick={() => onRow(r)}>{q.label}</button> : q.label}{q.tag}</td>{cols.map((c, k) => {
           const act = r === b[0] && k === b[1], ro = !!can(r, k), rng = r >= r0 && r <= r1 && k >= c0 && k <= c1
           return <td key={c.key} role="gridcell" aria-selected={rng} className={`n ${ro ? 'ro' : 'inp'} ${rng && cells.length > 1 ? 'rng' : ''} ${act ? 'act' : ''} ${act && ed !== null && !inBar ? 'e' : ''}`} onDoubleClick={() => begin()} onContextMenu={e => openMenu(e, items())}
             onPointerDown={e => { if (act && ed !== null) return; if (e.button === 2 && rng) return; if (ed !== null) commit([0, 0], true); drag.current = e.button === 0; setB([r, k]); if (!e.shiftKey) setA([r, k]) }} onPointerEnter={() => drag.current && setB([r, k])}>

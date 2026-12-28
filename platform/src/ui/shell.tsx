@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftRight, BookOpen, Boxes, Building2, CalendarCheck, ChartSpline, ChevronDown, Columns3, Contact, FileSpreadsheet, HardHat, LayoutGrid, ListTree, NotebookPen, Repeat, Scale3d, SlidersHorizontal, Users, ClipboardCheck, FileClock, GitCompareArrows, History, Landmark, LayoutDashboard, Menu as MenuIcon, Moon, PanelLeft, Search, Settings2, ShieldCheck, Sun, Table, Tags, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, Boxes, Building2, CalendarCheck, ChartSpline, ChevronDown, Columns3, Contact, FileSpreadsheet, HardHat, LayoutGrid, ListTree, NotebookPen, Repeat, Scale as Balance, SlidersHorizontal, Users, ClipboardCheck, FileClock, GitCompareArrows, History, Landmark, LayoutDashboard, Menu as MenuIcon, Moon, PanelLeft, Search, Settings2, ShieldCheck, Sun, Table, Tags, UserRound } from 'lucide-react'
 import { ACCOUNTS, Basis, BASES, Ccy, ENTITIES, monthLabel, REGIONS, REPORT_CCYS, range, yearOf, LAST_ACTUAL, basisMonths, basisLabel } from '../model/dims'
 import { LIVE } from '../model/engine'
 import { Scale } from '../lib/format'
@@ -51,7 +51,7 @@ export const PAGES: Page[] = [
   { id: 'journals', name: 'Journals', icon: <NotebookPen {...I} />, el: Journals, group: 'Accounting', keys: 'g j' },
   { id: 'recurring', name: 'Recurring and allocations', icon: <Repeat {...I} />, el: Recurring, group: 'Accounting' },
   { id: 'ledger', name: 'Ledger entries', icon: <BookOpen {...I} />, el: Ledger, group: 'Accounting', ctx: ['ent', 'ccy'], keys: 'g l' },
-  { id: 'trial', name: 'Trial balance', icon: <Scale3d {...I} />, el: Trial, group: 'Accounting', keys: 'g y' },
+  { id: 'trial', name: 'Trial balance', icon: <Balance {...I} />, el: Trial, group: 'Accounting', keys: 'g y' },
   { id: 'close', name: 'Period close', icon: <CalendarCheck {...I} />, el: Close, group: 'Accounting', keys: 'g e' },
   { id: 'accounts', name: 'Chart of accounts', icon: <ListTree {...I} />, el: ChartOfAccounts, group: 'Accounting' },
   { id: 'pipeline', name: 'Pipeline', icon: <Columns3 {...I} />, el: Pipeline, group: 'Customers', keys: 'g i' },
@@ -106,19 +106,19 @@ export function App() {
   const isDark = dark(s.theme)
   return <div className={`app ${s.navSlim ? 'slim' : ''} ${u.navOpen ? 'navopen' : ''}`}>
     <aside className="side"><div className="brand"><i style={{ fontStyle: 'normal' }}>M&amp;S</i><span className={s.navSlim ? 'sr' : ''}>Financials</span></div>
-      <nav aria-label="Main">{GROUPS.map(gr => <div key={gr}><h2><button className="navh" aria-expanded={s.navSlim || !s.navShut.includes(gr)} onClick={() => set({ navShut: s.navShut.includes(gr) ? s.navShut.filter(x => x !== gr) : [...s.navShut, gr] })}>{gr}<ChevronDown size={12} /></button></h2>{pages.filter(p => p.group === gr && (s.navSlim || !s.navShut.includes(gr) || p === page)).map(p => <a key={p.id} href={'#' + p.id} className={`navi ${p === page ? 'on' : ''}`} aria-current={p === page ? 'page' : undefined} title={s.navSlim ? p.name : undefined} aria-label={p.name}>{p.icon}<span>{p.name}</span>{p.id === 'approvals' && mine > 0 && <b title={`${mine} awaiting you`}>{mine}</b>}</a>)}</div>)}</nav>
-      <footer><button className="navi" onClick={() => (innerWidth <= 760 ? setUI({ navOpen: false }) : set({ navSlim: !s.navSlim }))} aria-label={s.navSlim ? 'Expand navigation' : 'Collapse navigation'} title={s.navSlim ? 'Expand navigation ([)' : undefined}><PanelLeft {...I} /><span>Collapse</span></button></footer></aside>
+      <nav aria-label="Main">{GROUPS.map(gr => <div key={gr}><h2><button type="button" className="navh" aria-expanded={s.navSlim || !s.navShut.includes(gr)} onClick={() => set({ navShut: s.navShut.includes(gr) ? s.navShut.filter(x => x !== gr) : [...s.navShut, gr] })}>{gr}<ChevronDown size={12} /></button></h2>{pages.filter(p => p.group === gr && (s.navSlim || !s.navShut.includes(gr) || p === page)).map(p => <a key={p.id} href={'#' + p.id} className={`navi ${p === page ? 'on' : ''}`} aria-current={p === page ? 'page' : undefined} title={s.navSlim ? p.name : undefined} aria-label={p.name}>{p.icon}<span>{p.name}</span>{p.id === 'approvals' && mine > 0 && <b title={`${mine} awaiting you`}>{mine}</b>}</a>)}</div>)}</nav>
+      <footer><button type="button" className="navi" onClick={() => (innerWidth <= 760 ? setUI({ navOpen: false }) : set({ navSlim: !s.navSlim }))} aria-label={s.navSlim ? 'Expand navigation' : 'Collapse navigation'} title={s.navSlim ? 'Expand navigation ([)' : undefined}><PanelLeft {...I} /><span>Collapse</span></button></footer></aside>
     <div className="scrim" onClick={() => setUI({ navOpen: false })} />
     <div className="main">
-      <div className="top"><button className="btn icon ghost burger" aria-label="Open navigation" onClick={() => setUI({ navOpen: true })}><MenuIcon size={18} /></button>
-        <button className="search" onClick={() => setUI({ palette: true })}><Search size={14} /><span>Search or run a command</span><kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</kbd></button>
-        <button className="demo" onClick={() => nav('preferences')} title="All companies, people and figures are fictional. See data sources.">Demo data</button>
-        <button className="btn icon ghost" aria-label={isDark ? 'Use light theme' : 'Use dark theme'} title={isDark ? 'Use light theme' : 'Use dark theme'} onClick={() => set({ theme: isDark ? 'light' : 'dark' })}>{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
-        <button className="who" aria-haspopup="menu" aria-label={`Viewing as ${me.name}. Switch user`} onClick={e => openMenu(e, [{ head: 'View as (demonstration sign-in)' }, ...s.users.map(x => ({ label: `${x.name}, ${roleName(x.role)}`, icon: <UserRound size={14} />, on: x.id === s.me, run: () => switchUser(x.id) }))])}><Avatar id={me.id} /><span><strong>{me.name}</strong><small>{roleName(me.role)}</small></span></button></div>
+      <div className="top"><button type="button" className="btn icon ghost burger" aria-label="Open navigation" onClick={() => setUI({ navOpen: true })}><MenuIcon size={18} /></button>
+        <button type="button" className="search" onClick={() => setUI({ palette: true })}><Search size={14} /><span>Search or run a command</span><kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'}</kbd></button>
+        <button type="button" className="demo" onClick={() => nav('preferences')} title="All companies, people and figures are fictional. See data sources.">Demo data</button>
+        <button type="button" className="btn icon ghost" aria-label={isDark ? 'Use light theme' : 'Use dark theme'} title={isDark ? 'Use light theme' : 'Use dark theme'} onClick={() => set({ theme: isDark ? 'light' : 'dark' })}>{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
+        <button type="button" className="who" aria-haspopup="menu" aria-label={`Viewing as ${me.name}. Switch user`} onClick={e => openMenu(e, [{ head: 'View as (demonstration sign-in)' }, ...s.users.map(x => ({ label: `${x.name}, ${roleName(x.role)}`, icon: <UserRound size={14} />, on: x.id === s.me, run: () => switchUser(x.id) }))])}><Avatar id={me.id} /><span><strong>{me.name}</strong><small>{roleName(me.role)}</small></span></button></div>
       {page.ctx && allowed ? <ContextBar show={page.ctx} /> : <div />}
       <main ref={main} key={page.id + s.me} className={`page ${['statements', 'planning', 'ledger', 'audit', 'variance', 'approvals', 'models', 'trial', 'close', 'accounts', 'pipeline', 'customers', 'salessetup', 'reports'].includes(page.id) ? 'fill' : ''} ${['variance', 'approvals', 'models', 'reports'].includes(page.id) ? 'stackable' : ''}`}>
         <div className="printhead">M&amp;S Financials. {page.name}. {basisLabel(s.ctx.basis, s.ctx.period)}, {s.ctx.ccy}. Demonstration data.</div>
-        {allowed ? <El /> : <Empty title={`${page.name} isn’t available to your role`} action={<button className="btn" onClick={() => nav('overview')}>Go to overview</button>}>An access administrator can grant it under Roles and access.</Empty>}
+        {allowed ? <El /> : <Empty title={`${page.name} isn’t available to your role`} action={<button type="button" className="btn" onClick={() => nav('overview')}>Go to overview</button>}>An access administrator can grant it under Roles and access.</Empty>}
       </main>
       <DrillDrawer />
     </div>

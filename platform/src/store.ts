@@ -191,7 +191,7 @@ export const getUI = () => ui
 export const useUI = <T,>(f: (u: UI) => T): T => useSyncExternalStore(cb => (usubs.add(cb), () => usubs.delete(cb)), () => f(ui))
 let tid = 0
 export function toast(text: string, kind: 'ok' | 'bad' = 'ok', undo?: () => void) {
-  const id = ++tid; setUI({ toasts: [...ui.toasts.slice(-2), { id, text, kind, undo }] })
+  const id = ++tid; setUI({ toasts: [...ui.toasts.filter(t => t.text !== text).slice(-2), { id, text, kind, undo }] })
   setTimeout(() => dismiss(id), undo || kind === 'bad' ? 7000 : 3500)
 }
 export const dismiss = (id: number) => setUI({ toasts: ui.toasts.filter(t => t.id !== id) })

@@ -80,7 +80,7 @@ export function Spark({ vals, split }: { vals: number[]; split?: number }) {
 /** Chart panel with a table twin, so no figure is only reachable by hovering. */
 export function ChartPanel({ title, sub, table, children, actions, name, className }: { title: string; sub?: string; table: Sheet; children: ReactNode; actions?: ReactNode; name: string; className?: string }) {
   const [t, st] = useState(false)
-  return <Panel title={title} sub={sub} className={className} actions={<>{actions}<button className="btn icon ghost" aria-label={t ? 'Show chart' : 'Show as table'} title={t ? 'Show chart' : 'Show as table'} onClick={() => st(!t)}>{t ? <ChartNoAxesColumn size={15} /> : <Table2 size={15} />}</button><More items={() => exportItems(name, () => [table])} label="Export options" /></>}>
+  return <Panel title={title} sub={sub} className={className} actions={<>{actions}<button type="button" className="btn icon ghost" aria-label={t ? 'Show chart' : 'Show as table'} title={t ? 'Show chart' : 'Show as table'} onClick={() => st(!t)}>{t ? <ChartNoAxesColumn size={15} /> : <Table2 size={15} />}</button><More items={() => exportItems(name, () => [table])} label="Export options" /></>}>
     {t ? <div className="scroll" style={{ maxHeight: 270, margin: '0 -14px -12px' }}><table><thead><tr>{table.head.map((h, i) => <th key={i} className={i ? 'n' : ''}>{h}</th>)}</tr></thead><tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? 'n' : ''}>{typeof c === 'number' ? <Fig v={c} /> : c}</td>)}</tr>)}</tbody></table></div> : children}
   </Panel>
 }

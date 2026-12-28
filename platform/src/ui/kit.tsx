@@ -23,7 +23,7 @@ export function Delta({ v, ccy, base, points, label }: { v: number; ccy?: Ccy; b
 export const Sel = ({ label, value, onChange, children, title }: { label?: string; value: string | number; onChange: (v: string) => void; children: ReactNode; title?: string }) =>
   <label className="fld" title={title}>{label && <span>{label}</span>}<select value={value} onChange={e => onChange(e.target.value)} aria-label={label ?? title}>{children}</select></label>
 export function Seg<T extends string>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: { id: T; label: string }[]; label: string }) {
-  return <div className="seg" role="group" aria-label={label}>{items.map(i => <button key={i.id} className={i.id === value ? 'on' : ''} aria-pressed={i.id === value} onClick={() => onChange(i.id)}>{i.label}</button>)}</div>
+  return <div className="seg" role="group" aria-label={label}>{items.map(i => <button type="button" key={i.id} className={i.id === value ? 'on' : ''} aria-pressed={i.id === value} onClick={() => onChange(i.id)}>{i.label}</button>)}</div>
 }
 export const Find = ({ value, onChange, placeholder, width }: { value: string; onChange: (v: string) => void; placeholder: string; width?: number }) =>
   <div className="find" style={width ? { width } : undefined}><Search size={14} /><input className="in" type="search" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} /></div>
@@ -65,9 +65,9 @@ export function MenuHost() {
     b[(b.indexOf(document.activeElement as HTMLButtonElement) + d + b.length) % b.length]?.focus()
   }
   return createPortal(<div className="menu" role="menu" ref={ref} onKeyDown={key}>{m.items.map((i, k) => i === 'line' ? <hr key={k} /> : 'head' in i ? <h4 key={k}>{i.head}</h4> :
-    <button key={k} role="menuitem" disabled={i.off} className={i.danger ? 'danger' : ''} onClick={() => { close(); i.run?.() }}>{i.icon}{i.label}{i.hint && <kbd>{i.hint}</kbd>}{i.on && <Check size={14} style={{ marginLeft: 'auto', color: 'var(--accent)' }} />}</button>)}</div>, document.body)
+    <button type="button" key={k} role="menuitem" disabled={i.off} className={i.danger ? 'danger' : ''} onClick={() => { close(); i.run?.() }}>{i.icon}{i.label}{i.hint && <kbd>{i.hint}</kbd>}{i.on && <Check size={14} style={{ marginLeft: 'auto', color: 'var(--accent)' }} />}</button>)}</div>, document.body)
 }
-export const More = ({ items, label = 'More actions' }: { items: () => MenuItem[]; label?: string }) => <button className="btn icon ghost" aria-label={label} title={label} aria-haspopup="menu" onClick={e => openMenu(e, items())}><Ellipsis size={16} /></button>
+export const More = ({ items, label = 'More actions' }: { items: () => MenuItem[]; label?: string }) => <button type="button" className="btn icon ghost" aria-label={label} title={label} aria-haspopup="menu" onClick={e => openMenu(e, items())}><Ellipsis size={16} /></button>
 
 // ---------- dialogs ----------
 export function Dialog({ title, onClose, children, wide, submit, submitLabel, foot, disabled, danger }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; submit: () => void; submitLabel: string; foot?: ReactNode; disabled?: boolean; danger?: boolean }) {
@@ -77,7 +77,7 @@ export function Dialog({ title, onClose, children, wide, submit, submitLabel, fo
   return createPortal(<dialog ref={ref} className={wide ? 'wide' : ''} onCancel={e => { e.preventDefault(); onClose() }} onKeyDown={e => e.stopPropagation()} aria-label={title}>
     <form onSubmit={go}><header><h2>{title}</h2><button type="button" className="btn icon ghost" aria-label="Close" onClick={onClose}><X size={16} /></button></header>
       <div className="c">{children}</div>
-      <footer>{foot && <span className="muted">{foot}</span>}<button type="button" className="btn" onClick={onClose}>Cancel</button><button className={`btn ${danger ? 'danger' : 'pri'}`} disabled={disabled}>{submitLabel}</button></footer></form></dialog>, document.body)
+      <footer>{foot && <span className="muted">{foot}</span>}<button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" className={`btn ${danger ? 'danger' : 'pri'}`} disabled={disabled}>{submitLabel}</button></footer></form></dialog>, document.body)
 }
 let setAsk: (a: { title: string; text: string; label: string; run: () => void } | null) => void = () => { }
 export const ask = (title: string, text: string, label: string, run: () => void) => setAsk({ title, text, label, run })
@@ -87,7 +87,7 @@ export function AskHost() {
 }
 export function Toasts() {
   const t = useUI(u => u.toasts)
-  return <div className="toasts" role="status" aria-live="polite">{t.map(x => <div className="toast" key={x.id}>{x.kind === 'bad' ? <CircleAlert size={16} /> : <Check size={16} />}{x.text}{x.undo && <button onClick={() => { dismiss(x.id); x.undo!() }}>Undo</button>}<button aria-label="Dismiss" onClick={() => dismiss(x.id)}><X size={14} /></button></div>)}</div>
+  return <div className="toasts" role="status" aria-live="polite">{t.map(x => <div className="toast" key={x.id}>{x.kind === 'bad' ? <CircleAlert size={16} /> : <Check size={16} />}{x.text}{x.undo && <button type="button" onClick={() => { dismiss(x.id); x.undo!() }}>Undo</button>}<button type="button" aria-label="Dismiss" onClick={() => dismiss(x.id)}><X size={14} /></button></div>)}</div>
 }
 
 // ---------- layout ----------
@@ -115,7 +115,7 @@ export const exportItems = (name: string, sheets: () => Sheet[]): MenuItem[] => 
   const hosted = !!(window as any).claude?.use
   return [{ label: 'Export to Excel', run: () => exportSheets(name, sheets(), 'xlsx'), off }, { label: 'Export to CSV', run: () => exportSheets(name, sheets(), 'csv'), off }, ...(hosted ? [] : [{ label: 'Print or save as PDF', run: () => setTimeout(() => print(), 50), off } as MenuItem])]
 }
-export const ExportBtn = ({ name, sheets }: { name: string; sheets: () => Sheet[] }) => <button className="btn" aria-haspopup="menu" onClick={e => openMenu(e, exportItems(name, sheets))}>Export</button>
+export const ExportBtn = ({ name, sheets }: { name: string; sheets: () => Sheet[] }) => <button type="button" className="btn" aria-haspopup="menu" onClick={e => openMenu(e, exportItems(name, sheets))}>Export</button>
 export async function copyText(t: string) { try { await navigator.clipboard.writeText(t); toast('Copied') } catch { toast('Copying is blocked in this browser.', 'bad') } }
 
 // ---------- form parts ----------
@@ -126,12 +126,12 @@ export function NumIn({ value, onChange, label, dp = 0, disabled, suffix, min }:
   const done = () => { if (t === null) return; const n = parseFloat(t.replace(/[,\s]/g, '')); setT(null); if (!t.trim()) return onChange(0); if (!Number.isFinite(n) || (min !== undefined && n < min)) return toast(`${label}: enter ${min !== undefined ? `a number of ${min} or more` : 'a number'}.`, 'bad'); if (n !== value) onChange(n) }
   return <span className="nin"><input className="in r" inputMode="decimal" aria-label={label} disabled={disabled} value={t ?? show} onFocus={e => e.target.select()} onChange={e => setT(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') done() }} />{suffix && <i>{suffix}</i>}</span>
 }
-export const Tabs = <T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { id: T; label: string }[] }) => <div className="tabs" role="tablist">{items.map(i => <button key={i.id} role="tab" aria-selected={i.id === value} className={i.id === value ? 'on' : ''} onClick={() => onChange(i.id)}>{i.label}</button>)}</div>
+export const Tabs = <T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { id: T; label: string }[] }) => <div className="tabs" role="tablist">{items.map(i => <button type="button" key={i.id} role="tab" aria-selected={i.id === value} className={i.id === value ? 'on' : ''} onClick={() => onChange(i.id)}>{i.label}</button>)}</div>
 /** Sortable columns for ordinary record tables */
 export function useSort<T>(rows: T[], get: Record<string, (r: T) => string | number>, first: [string, 1 | -1]) {
   const [s, setS] = useState(first), g = get[s[0]], st = useRef(s); st.current = s
   const out = [...rows].sort((a, b) => { const x = g(a), y = g(b); return (x < y ? -1 : x > y ? 1 : 0) * s[1] })
   // One component identity for the life of the table, so a sorted heading keeps keyboard focus.
-  const H = useRef(({ id, children, n }: { id: string; children: ReactNode; n?: boolean }) => { const [k, d] = st.current, on = k === id; return <th className={n ? 'n' : ''} aria-sort={on ? (d > 0 ? 'ascending' : 'descending') : undefined}><button onClick={() => setS([id, st.current[0] === id ? (-st.current[1] as 1 | -1) : n ? -1 : 1])}>{children}{on && <span aria-hidden>{d > 0 ? '↑' : '↓'}</span>}</button></th> }).current
+  const H = useRef(({ id, children, n }: { id: string; children: ReactNode; n?: boolean }) => { const [k, d] = st.current, on = k === id; return <th className={n ? 'n' : ''} aria-sort={on ? (d > 0 ? 'ascending' : 'descending') : undefined}><button type="button" onClick={() => setS([id, st.current[0] === id ? (-st.current[1] as 1 | -1) : n ? -1 : 1])}>{children}{on && <span aria-hidden>{d > 0 ? '↑' : '↓'}</span>}</button></th> }).current
   return { rows: out, H }
 }
