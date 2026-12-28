@@ -1,7 +1,8 @@
 import { ClipboardEvent, KeyboardEvent, useMemo, useRef, useState, useEffect } from 'react'
 import { Lock, Redo2, Send, Undo2 } from 'lucide-react'
 import { ACCOUNTS, ACCT, entity, LAST_ACTUAL, MON, monthLabel, yearMonths, yearOf } from '../model/dims'
-import { cube, editKey } from '../model/engine'
+import { cube, editKey, LIVE } from '../model/engine'
+import { backtest, Method, METHODS, predict } from '../model/plans'
 import { parseEntry, spread } from '../lib/calc'
 import { full, num } from '../lib/format'
 import { attempt, canEditVersion, cloneName, createVersion, editPlan, getState, nav, scopeOf, stepHistory, submitVersion, toast, undoDepth, useCan, useIntent, useS } from '../store'
@@ -16,7 +17,7 @@ export function Planning() {
   const [vid0, setV] = useState(s.currentFc), v = s.versions.find(x => x.id === vid0) ?? s.versions[0], vid = v.id
   const [ent0, setE] = useState(() => (s.ctx.ent.length === 2 && sc.includes(s.ctx.ent) && s.ctx.ent !== 'NA' ? s.ctx.ent : sc[0])), ent = sc.includes(ent0) ? ent0 : sc[0], e = entity(ent), unit = ent === 'JP' ? 1e6 : 1e3
   const [yr0, setY] = useState(2027), yrs = [2026, 2027].filter(y => (y - 2025) * 12 <= v.to), yr = yrs.includes(yr0) ? yr0 : yrs[0], ms = yearMonths(yr)
-  const [a, setA] = useState<P>([1, 0]), [b, setB] = useState<P>([1, 0]), [ed, setEd] = useState<string | null>(null), [bar, setBar] = useState(false), [dlg, setDlg] = useState<'pct' | 'py' | null>(null), [dv, setDv] = useState('3')
+  const [a, setA] = useState<P>([1, 0]), [b, setB] = useState<P>([1, 0]), [ed, setEd] = useState<string | null>(null), [bar, setBar] = useState(false), [dlg, setDlg] = useState<'pct' | 'py' | 'fit' | null>(null), [meth, setMeth] = useState<Method>('seasonal'), [dv, setDv] = useState('3')
   const ref = useRef<HTMLDivElement>(null), drag = useRef(false)
   useIntent('planning', i => { setV(i.ver); setE(i.ent); setY(yearOf(Math.max(12, i.month))); const p: P = [ROWS.indexOf(i.acct), i.month % 12]; setA(p); setB(p); setTimeout(() => ref.current?.focus(), 30) })
   const c = cube(s, vid, [ent], 'LOCAL'), val = (r: number, k: number) => (k < 12 ? c[ROWS[r]][ms[k]] : ROWS[r] === 'CASH' ? c.CASH[ms[11]] : ms.reduce((t, m) => t + c[ROWS[r]][m], 0))
@@ -75,9 +76,16 @@ export function Planning() {
     if (l.length) change(l, 'Pasted values')
   }
   const menu = (): MenuItem[] => { const any = cells.some(([r, k]) => okCell(r, k)); return [
-    { label: 'Edit value', hint: 'Enter', off: !okCell(...b), run: () => begin() }, { label: 'Adjust by percentage', off: !any, run: () => { setDv('3'); setDlg('pct') } }, { label: 'Fill right', hint: 'Ctrl R', off: !any || c1 === c0, run: fill }, { label: 'Copy prior year with growth', off: !any, run: () => { setDv('4'); setDlg('py') } }, 'line',
+    { label: 'Edit value', hint: 'Enter', off: !okCell(...b), run: () => begin() }, { label: 'Adjust by percentage', off: !any, run: () => { setDv('3'); setDlg('pct') } }, { label: 'Fill right', hint: 'Ctrl R', off: !any || c1 === c0, run: fill }, { label: 'Copy prior year with growth', off: !any, run: () => { setDv('4'); setDlg('py') } }, { label: 'Predict from history', off: !any, run: () => { setMeth(best(ROWS[b[0]])); setDlg('fit') } }, 'line',
     { label: 'Copy', hint: 'Ctrl C', run: () => copyText(tsv()) }, { label: 'Restore original values', off: !openV, run: restore }, 'line',
     { label: 'Drill down', run: () => openDrill(ROWS[b[0]], b[1] < 12 ? [ms[b[1]]] : ms, ent, vid) }] }
+  const hist0 = (id: string) => Array.from(cube(s, LIVE, [ent], 'LOCAL')[id].slice(0, LAST_ACTUAL + 1)), best = (id: string) => METHODS.map(x => ({ id: x.id, e: backtest(hist0(id), x.id) })).sort((x, y) => x.e - y.e)[0].id
+  /** Forecast the open cells of each selected account from its actuals. */
+  const fit = () => {
+    setDlg(null); const l: [number, number, number][] = []
+    for (let r = r0; r <= r1; r++) { if (!ACCT[ROWS[r]].input) continue; const f = predict(hist0(ROWS[r]), 35 - LAST_ACTUAL, meth), at = (m: number) => (m > LAST_ACTUAL ? f[m - LAST_ACTUAL - 1] : c[ROWS[r]][m]); if (c0 === 12) l.push([r, 12, ms.reduce((t, m) => t + (inWin(m) ? at(m) : c[ROWS[r]][m]), 0)]); else for (let k = c0; k <= Math.min(11, c1); k++) if (ms[k] > LAST_ACTUAL) l.push([r, k, at(ms[k])]) }
+    change(l, `Predicted from history: ${METHODS.find(x => x.id === meth)!.name.toLowerCase()}`); ref.current?.focus()
+  }
   const apply = () => {
     const g = parseFloat(dv); if (!Number.isFinite(g)) return toast('Enter a percentage.', 'bad'); setDlg(null)
     // a full-year column and its months would otherwise be changed twice
@@ -106,6 +114,7 @@ export function Planning() {
               <Fig v={x} dp={0} />{act && ed !== null && !bar && <input autoFocus aria-label={where} value={ed} onChange={q => setEd(q.target.value)} onFocus={q => { if (ed.length > 1) q.target.select() }} onBlur={() => commit([0, 0], true)} onKeyDown={q => { q.stopPropagation(); if (q.key === 'Enter') { q.preventDefault(); commit([q.shiftKey ? -1 : 1, 0]) } else if (q.key === 'Tab') { q.preventDefault(); commit([0, q.shiftKey ? -1 : 1]) } else if (q.key === 'Escape') { setEd(null); ref.current?.focus() } }} />}</td> })}</tr> })}</tbody></table></div>
       <div className="foot"><span>{count ? <><b>{count}</b> changed {count === 1 ? 'cell' : 'cells'}, {Math.abs(dE) < 1 ? 'no effect on EBITDA' : <>EBITDA {dE < 0 ? 'down' : 'up'} <b>{full(Math.abs(dE) / unit)}</b> in FY {yr}</>}</> : 'No changes in this entity yet. Type in a cell, or paste from a spreadsheet.'}</span><span className="r">Sum <b>{num(sum, 0)}</b></span><span>Average <b>{num(sum / nums.length, 0)}</b></span><span>Count <b>{nums.length}</b></span></div>
     </section>
-    {dlg && <Dialog title={dlg === 'pct' ? 'Adjust selection' : 'Copy prior year'} submitLabel="Apply" onClose={() => setDlg(null)} submit={apply}><label className="lab"><span>{dlg === 'pct' ? 'Change by (%)' : 'Growth on prior year (%)'}</span><input className="in r" autoFocus inputMode="decimal" value={dv} onChange={x => setDv(x.target.value)} /></label><p className="muted">Applies to the editable cells in your selection.</p></Dialog>}
+    {dlg === 'fit' && <Dialog title="Predict from history" submitLabel="Fill selection" onClose={() => setDlg(null)} submit={fit}><p>Uses actuals from January 2025 to {monthLabel(LAST_ACTUAL)}. The error shows how far each method missed the last five months for {ACCT[ROWS[b[0]]].name.toLowerCase()} when it saw only earlier ones.</p><fieldset className="opts"><legend className="sr">Method</legend>{METHODS.map(x => { const err = backtest(hist0(ROWS[b[0]]), x.id); return <label key={x.id}><input type="radio" name="method" checked={meth === x.id} onChange={() => setMeth(x.id)} /><span><b>{x.name}</b><small>{x.how}</small></span><em>{Number.isFinite(err) ? `${num(err * 100)}% error` : ''}</em></label> })}</fieldset></Dialog>}
+    {dlg && dlg !== 'fit' && <Dialog title={dlg === 'pct' ? 'Adjust selection' : 'Copy prior year'} submitLabel="Apply" onClose={() => setDlg(null)} submit={apply}><label className="lab"><span>{dlg === 'pct' ? 'Change by (%)' : 'Growth on prior year (%)'}</span><input className="in r" autoFocus inputMode="decimal" value={dv} onChange={x => setDv(x.target.value)} /></label><p className="muted">Applies to the editable cells in your selection.</p></Dialog>}
   </>
 }

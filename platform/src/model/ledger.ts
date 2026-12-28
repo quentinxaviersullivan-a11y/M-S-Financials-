@@ -1,7 +1,13 @@
 /** Demonstration ledger entries. Each actual balance is split into entries that sum to it exactly. */
-import { Ccy, entity, ENTITIES, INPUTS, LAST_ACTUAL } from './dims'
+import { Ccy, isDebitNormal, entity, ENTITIES, INPUTS, LAST_ACTUAL } from './dims'
 import { hash, rnd, seedGrid } from './seed'
 import type { Journal } from './engine'
+
+export interface SegValue { code: string; name: string; on: boolean }
+const sv = (x: string): SegValue[] => x.split(', ').map(t => ({ code: t.slice(0, t.indexOf(' ')), name: t.slice(t.indexOf(' ') + 1), on: true }))
+export const CC = sv('000 None, 110 Commercial, 120 Sales, 130 Marketing, 210 Manufacturing, 220 Supply chain, 230 Field service, 310 Engineering, 320 Digital, 410 Group finance, 420 Corporate, 430 IT, 440 Facilities')
+export const PROD = sv('000 None, 100 Drives and motion, 200 Fluid control, 300 Sensing, 400 Service, 500 Platform software')
+export const PROJ = sv('0000 None, 0409 Singapore automated warehouse, 0412 Stuttgart line 4 retrofit, 0420 ERP consolidation')
 
 export interface Txn { id: string; date: string; month: number; ent: string; acct: string; ccy: Ccy; doc: string; party: string; desc: string; source: string; cc: string; amount: number }
 
@@ -25,6 +31,8 @@ const META: Record<string, { src: string; cc: string; who: string[]; d: string[]
   DEP: { src: 'Fixed assets', cc: 'Corporate', who: ['Asset register'], d: ['Plant depreciation', 'Buildings depreciation', 'Equipment depreciation'] },
   AMO: { src: 'Fixed assets', cc: 'Corporate', who: ['Asset register'], d: ['Development amortisation', 'Licence amortisation'] },
 }
+/** Usual cost centre for an account */
+export const defaultCC = (a: string) => (META[a] ? CC.find(x => x.name === META[a].cc)!.code : '000')
 const p2 = (n: number) => String(n).padStart(2, '0')
 export function cellTxns(ent: string, acct: string, m: number): Txn[] {
   const total = seedGrid('ACT')[ent][acct][m], me = META[acct], k = `${ent}${acct}${m}`
@@ -46,8 +54,7 @@ export function cellTxns(ent: string, acct: string, m: number): Txn[] {
 export function journalTxns(js: Journal[], ent?: string, acct?: string, m?: number): Txn[] {
   return js.filter(j => j.status === 'Posted' && (!ent || j.ent === ent) && (m === undefined || j.month === m)).flatMap(j => j.lines.filter(l => !acct || l.acct === acct).map((l, i) => {
     const y = 2025 + Math.floor(j.month / 12), mo = j.month % 12 + 1
-    const debit = ['AR', 'INV', 'PRE'].includes(l.acct) || (META[l.acct] && !l.acct.startsWith('R_'))
-    return { id: `${j.id}-${i}`, month: j.month, ent: j.ent, acct: l.acct, ccy: entity(j.ent).ccy, amount: debit ? l.dr - l.cr : l.cr - l.dr, source: 'Manual journal', cc: 'Group finance', date: `${y}-${p2(mo)}-${p2(new Date(y, mo, 0).getDate())}`, doc: j.id, party: '–', desc: j.desc }
+    return { id: `${j.id}-${i}`, month: j.month, ent: j.ent, acct: l.acct, ccy: entity(j.ent).ccy, amount: isDebitNormal(l.acct) ? l.dr - l.cr : l.cr - l.dr, source: 'Manual journal', cc: CC.find(x => x.code === l.cc)?.name ?? 'None', date: `${y}-${p2(mo)}-${p2(new Date(y, mo, 0).getDate())}`, doc: j.id, party: '–', desc: j.desc }
   }))
 }
 let all: Txn[] | null = null

@@ -1,8 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { ACCT, Basis, Ccy, ENTITIES, entity, LAST_ACTUAL, monthLabel, REGIONS, selEntities } from './model/dims'
-import { cube, editKey, Edits, inputValue, Journal, JLine, Levers, ModelState, resolveVersion, Version, zeroLevers } from './model/engine'
+import { cube, editKey, Edits, inputValue, Journal, Levers, ModelState, resolveVersion, Version, zeroLevers } from './model/engine'
 import { RATES } from './model/seed'
 import { seedVersions } from './model/start'
+import { GL, periodStatus, seedGL } from './model/gl'
+import { Model } from './model/modeler'
+import { seedModel } from './model/modelseed'
+import { Position, Project, seedPositions, seedProjects } from './model/plans'
+import { CRM, seedCRM } from './model/crm'
+import { Dash, Report, seedDashes, seedReports } from './model/reports'
 import { sha256 } from './lib/sha256'
 import { big, full, Scale } from './lib/format'
 
@@ -14,35 +20,44 @@ export const ROLES: { id: RoleId; name: string }[] = [
 ]
 export const roleName = (r: RoleId) => ROLES.find(x => x.id === r)!.name
 export interface User { id: string; name: string; role: RoleId; scope: string }
-export type Perm = 'plan.edit' | 'version.manage' | 'scenario.edit' | 'commentary.edit' | 'journal.create' | 'capex.create' | 'approve' | 'export' | 'audit.view' | 'access.manage'
+export type Perm = 'plan.edit' | 'version.manage' | 'scenario.edit' | 'commentary.edit' | 'journal.create' | 'capex.create' | 'approve' | 'export' | 'audit.view' | 'access.manage' | 'journal.post' | 'period.manage' | 'gl.setup' | 'model.edit' | 'workforce.edit' | 'crm.edit' | 'crm.setup' | 'report.edit'
 export const PERMS: { id: Perm; name: string; desc: string }[] = [
   { id: 'plan.edit', name: 'Edit plans', desc: 'Change values in unlocked versions' },
   { id: 'version.manage', name: 'Manage versions', desc: 'Create, lock, submit and set the current forecast' },
   { id: 'scenario.edit', name: 'Edit scenarios', desc: 'Save, change and promote scenarios' },
   { id: 'commentary.edit', name: 'Write commentary', desc: 'Explain variances' },
   { id: 'journal.create', name: 'Prepare journals', desc: 'Submit adjusting journals for approval' },
+  { id: 'journal.post', name: 'Post journals', desc: 'Post approved journals to the ledger' },
+  { id: 'period.manage', name: 'Manage periods', desc: 'Close and reopen periods, certify reconciliations' },
+  { id: 'gl.setup', name: 'Set up the ledger', desc: 'Change account segments, rules, aliases and recurring entries' },
+  { id: 'model.edit', name: 'Build models', desc: 'Change model lists, modules, formulas and inputs' },
+  { id: 'workforce.edit', name: 'Plan people and capital', desc: 'Change positions and capital projects' },
+  { id: 'crm.edit', name: 'Edit customer records', desc: 'Change opportunities, accounts, leads and tasks' },
+  { id: 'crm.setup', name: 'Set up customer records', desc: 'Change fields, validation rules and automation' },
+  { id: 'report.edit', name: 'Build reports', desc: 'Save reports and dashboards' },
   { id: 'capex.create', name: 'Request capital', desc: 'Submit capital expenditure requests' },
   { id: 'approve', name: 'Approve', desc: 'Decide requests routed to the role' },
   { id: 'export', name: 'Export data', desc: 'Download Excel and CSV files' },
   { id: 'audit.view', name: 'View audit history', desc: 'Read and verify the audit log' },
   { id: 'access.manage', name: 'Manage access', desc: 'Change permissions, scopes and approval limits' },
 ]
+const NEW_PERMS: Perm[] = ['journal.post', 'period.manage', 'gl.setup', 'model.edit', 'workforce.edit', 'crm.edit', 'crm.setup', 'report.edit']
 const PERM0: Record<RoleId, Perm[]> = {
   cfo: PERMS.map(p => p.id),
-  controller: ['plan.edit', 'version.manage', 'scenario.edit', 'commentary.edit', 'journal.create', 'capex.create', 'approve', 'export', 'audit.view'],
-  fpa: ['plan.edit', 'version.manage', 'scenario.edit', 'commentary.edit', 'capex.create', 'export', 'audit.view'],
-  regional: ['plan.edit', 'commentary.edit', 'journal.create', 'capex.create', 'export'],
+  controller: ['plan.edit', 'version.manage', 'scenario.edit', 'commentary.edit', 'journal.create', 'capex.create', 'approve', 'export', 'audit.view', 'journal.post', 'period.manage', 'gl.setup', 'model.edit', 'workforce.edit', 'crm.edit', 'report.edit'],
+  fpa: ['plan.edit', 'version.manage', 'scenario.edit', 'commentary.edit', 'capex.create', 'export', 'audit.view', 'model.edit', 'workforce.edit', 'crm.edit', 'crm.setup', 'report.edit'],
+  regional: ['plan.edit', 'commentary.edit', 'journal.create', 'capex.create', 'export', 'workforce.edit', 'crm.edit', 'report.edit'],
   auditor: ['export', 'audit.view'],
 }
 
 // ---------- records ----------
 export interface Step { role: RoleId; status: 'Pending' | 'Approved' | 'Rejected' | 'Returned'; by?: string; at?: string; comment?: string }
 export interface Request {
-  id: string; type: 'Version' | 'Journal' | 'Capital'; title: string; ent: string; amount: number; ref: string
+  id: string; type: 'Version' | 'Journal' | 'Capital' | 'Discount'; title: string; ent: string; amount: number; ref: string
   by: string; at: string; status: 'Open' | 'Approved' | 'Rejected' | 'Returned' | 'Withdrawn'; steps: Step[]
-  case?: string; comments: { by: string; at: string; text: string }[]
+  case?: string; rate?: number; comments: { by: string; at: string; text: string }[]
 }
-export type AuditCat = 'Plan' | 'Version' | 'Scenario' | 'Approval' | 'Journal' | 'Commentary' | 'Access' | 'Export' | 'System'
+export type AuditCat = 'Plan' | 'Version' | 'Scenario' | 'Approval' | 'Journal' | 'Commentary' | 'Access' | 'Export' | 'System' | 'Period' | 'Ledger setup' | 'Model' | 'Workforce' | 'Capital' | 'Customer' | 'Report'
 export interface AuditEntry { seq: number; at: string; user: string; role: string; cat: AuditCat; action: string; object: string; changes?: { what: string; from: string; to: string }[]; prev: string; hash: string }
 export interface Scenario { id: string; name: string; note: string; levers: Levers; by: string; at: string }
 export interface Comment { text: string; by: string; at: string }
@@ -52,6 +67,10 @@ export interface Ctx { ent: string; period: number; basis: Basis; cmp: string; c
 export interface State extends ModelState {
   me: string; users: User[]; perms: Record<RoleId, Perm[]>; policy: { journal: number; capital: number }
   ctx: Ctx; scenarios: Scenario[]; requests: Request[]; commentary: Record<string, Comment>; audit: AuditEntry[]; views: View[]
+  gl: GL; model: Model; positions: Position[]; projects: Project[]; merit: number; wacc: number; crm: CRM; reports: Report[]; dashes: Dash[]
+  /** what each planning source has added to a version, so it can be refreshed or removed */
+  applied: Record<string, Record<string, Record<string, number>>>
+  permsV: number; navShut: string[]
   theme: 'light' | 'dark' | 'system'; density: 'compact' | 'comfortable'; navSlim: boolean
 }
 
@@ -75,13 +94,13 @@ export function verifyAudit(a: AuditEntry[]): number | null {
 }
 
 export function initial(): State {
-  const J = (id: string, ent: string, desc: string, by: string, at: string, status: Journal['status'], lines: [string, number, number][]): Journal =>
-    ({ id, ent, month: LAST_ACTUAL, desc, by, at, status, lines: lines.map(([acct, dr, cr]) => ({ acct, dr, cr })) })
+  const J = (id: string, ent: string, desc: string, by: string, at: string, status: Journal['status'], cat: string, lines: [string, number, number, string?, string?][]): Journal =>
+    ({ id, ent, month: LAST_ACTUAL, desc, by, at, status, cat, src: 'Manual', batch: `${entity(ent).name} close adjustments`, ccy: entity(ent).ccy, rateType: 'Corporate', rate: 1, lines: lines.map(([acct, dr, cr, cc, prod]) => ({ acct, dr, cr, edr: dr, ecr: cr, cc: cc ?? '000', prod: prod ?? '000', proj: '0000' })) })
   const journals = [
-    J('JE-2611-014', 'US', 'Accrue unbilled November freight from Portside Logistics', 'marcus', '2026-12-21T14:22:00Z', 'Pending', [['C_LOG', 1840000, 0], ['ACC', 0, 1840000]]),
-    J('JE-2611-013', 'UK', 'Accrue legal fees on the Tessaro supply dispute', 'henrik', '2026-12-18T10:47:00Z', 'Pending', [['GA_PRO', 165000, 0], ['ACC', 0, 165000]]),
-    J('JE-2611-011', 'DE', 'Accrue audit and restructuring advisory fees', 'henrik', '2026-12-14T09:15:00Z', 'Posted', [['GA_PRO', 420000, 0], ['ACC', 0, 420000]]),
-    J('JE-2611-009', 'SG', 'Defer licence revenue billed ahead of go-live', 'marcus', '2026-12-10T07:31:00Z', 'Posted', [['R_LIC', 610000, 0], ['DEF', 0, 610000]]),
+    J('JE-2611-014', 'US', 'Accrue unbilled November freight from Portside Logistics', 'marcus', '2026-12-21T14:22:00Z', 'Pending', 'Accrual', [['C_LOG', 1840000, 0, '220'], ['ACC', 0, 1840000]]),
+    J('JE-2611-013', 'UK', 'Accrue legal fees on the Tessaro supply dispute', 'henrik', '2026-12-18T10:47:00Z', 'Pending', 'Accrual', [['GA_PRO', 165000, 0, '420'], ['ACC', 0, 165000]]),
+    J('JE-2611-011', 'DE', 'Accrue audit and restructuring advisory fees', 'henrik', '2026-12-14T09:15:00Z', 'Posted', 'Accrual', [['GA_PRO', 420000, 0, '420'], ['ACC', 0, 420000]]),
+    J('JE-2611-009', 'SG', 'Defer licence revenue billed ahead of go-live', 'marcus', '2026-12-10T07:31:00Z', 'Posted', 'Revenue deferral', [['R_LIC', 610000, 0, '000', '500'], ['DEF', 0, 610000]]),
   ]
   const ok = (role: RoleId, by: string, at: string, comment?: string): Step => ({ role, status: 'Approved', by, at, comment })
   const wait = (role: RoleId): Step => ({ role, status: 'Pending' })
@@ -130,6 +149,7 @@ export function initial(): State {
       { id: 'v1', page: 'ledger', name: 'Large German payables', conds: [{ field: 'ent', op: 'is', value: 'Germany' }, { field: 'source', op: 'is', value: 'Payables' }, { field: 'rep', op: 'gt', value: '1000000' }] },
       { id: 'v2', page: 'ledger', name: 'Manual journals', conds: [{ field: 'source', op: 'is', value: 'Manual journal' }] },
     ], theme: 'system', density: 'compact', navSlim: false,
+    gl: seedGL(), model: seedModel(), positions: seedPositions(), projects: seedProjects(), merit: 3, wacc: 8.5, crm: seedCRM(), reports: seedReports(), dashes: seedDashes(), applied: {}, permsV: 2, navShut: [],
   }
 }
 
@@ -139,7 +159,11 @@ function load(): State {
   const d = initial()
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null')
-    if (s && Array.isArray(s.audit) && Array.isArray(s.versions)) return { ...d, ...s, ctx: { ...d.ctx, ...s.ctx }, policy: { ...d.policy, ...s.policy } }
+    if (s && Array.isArray(s.audit) && Array.isArray(s.versions)) {
+      // Data saved before new permissions existed keeps its own choices and gains the defaults for the new ones.
+      const perms = s.permsV === 2 ? s.perms : Object.fromEntries(ROLES.map(r => [r.id, [...(s.perms?.[r.id] ?? []), ...PERM0[r.id].filter(p => NEW_PERMS.includes(p))]]))
+      return { ...d, ...s, perms, permsV: 2, ctx: { ...d.ctx, ...s.ctx }, policy: { ...d.policy, ...s.policy } }
+    }
   } catch { /* storage unavailable or unreadable: start from the demonstration data */ }
   return d
 }
@@ -189,15 +213,15 @@ export const scopeOf = (s = state) => selEntities(user(s).scope)
 export const useCan = (p: Perm) => useStore(s => can(p, s))
 /** Entities in the current selection that this user may see. */
 export const visible = (s: State, sel = s.ctx.ent) => selEntities(sel, scopeOf(s))
-class Denied extends Error { }
-function need(p: Perm, ents?: string[]) {
+export class Denied extends Error { }
+export function need(p: Perm, ents?: string[]) {
   if (!can(p)) throw new Denied(`Your role can’t do this. Ask an access administrator for “${PERMS.find(x => x.id === p)!.name}”.`)
   if (ents && ents.some(e => !scopeOf().includes(e))) throw new Denied('This entity is outside your scope.')
 }
 /** Run an action; permission failures become a message rather than a crash. */
 export function attempt<T>(f: () => T): T | undefined { try { return f() } catch (e) { if (e instanceof Denied) { toast(e.message, 'bad'); return undefined } throw e } }
 
-function log(cat: AuditCat, action: string, object: string, changes?: AuditEntry['changes']): AuditEntry[] {
+export function log(cat: AuditCat, action: string, object: string, changes?: AuditEntry['changes']): AuditEntry[] {
   const u = user()
   return [...state.audit, chain(state.audit[state.audit.length - 1], { at: new Date().toISOString(), user: u.name, role: roleName(u.role), cat, action, object, changes })]
 }
@@ -234,8 +258,28 @@ export function editPlan(vid: string, ch: Record<string, number | null>, action 
   if (!changes.length) return 0
   if (hist !== 'redo') { (hist === 'undo' ? (redoStacks[vid] ??= []) : (undoStacks[vid] ??= [])).push(inv); if (hist === 'new') redoStacks[vid] = [] } else (undoStacks[vid] ??= []).push(inv)
   const edits: Edits = { ...state.edits, [vid]: cur }
-  set({ edits, audit: log('Plan', action, `${v.name}, ${changes.length} ${changes.length === 1 ? 'cell' : 'cells'}`, changes.length > 200 ? [...changes.slice(0, 200), { what: `${changes.length - 200} further cells`, from: '', to: '' }] : changes) })
+  // A cell put back to its original figure no longer carries anything a planning source added.
+  const ap = state.applied[vid], cleared = keys.filter(k => ch[k] === null)
+  const applied = ap && cleared.length ? { ...state.applied, [vid]: Object.fromEntries(Object.entries(ap).map(([src, d]) => [src, Object.fromEntries(Object.entries(d).filter(([k]) => !cleared.includes(k)))])) } : state.applied
+  set({ edits, applied, audit: log('Plan', action, `${v.name}, ${changes.length} ${changes.length === 1 ? 'cell' : 'cells'}`, changes.length > 200 ? [...changes.slice(0, 200), { what: `${changes.length - 200} further cells`, from: '', to: '' }] : changes) })
   return changes.length
+}
+/** Replace what a planning source contributes to a version. Applying again never double-counts. */
+export function applySource(vid: string, src: string, label: string, d: Record<string, number>, capex?: Record<string, number>) {
+  const v = state.versions.find(x => x.id === vid)!, old = state.applied[vid]?.[src] ?? {}, keys = [...new Set([...Object.keys(old), ...Object.keys(d)])]
+  need('plan.edit', [...new Set(keys.map(k => k.split('|')[0]))])
+  if (!canEditVersion(v)) throw new Denied(`${v.name} is ${v.status === 'Draft' ? 'locked' : v.status.toLowerCase()}. Choose a draft version.`)
+  const cur = { ...state.edits[vid] }, now: Record<string, number> = {}, tot: Record<string, number> = {}
+  for (const k of keys) {
+    const [e, a, ms] = k.split('|'), m = +ms; if (m < v.from || m > v.to) continue
+    const x = Math.round(d[k] ?? 0), diff = x - (old[k] ?? 0); if (x) now[k] = x
+    if (!diff) continue
+    cur[k] = inputValue(state, v, e, a, m) + diff; const g = `${entity(e).name} · ${ACCT[a].name}|${entity(e).ccy}`; tot[g] = (tot[g] ?? 0) + diff
+  }
+  undoStacks[vid] = []; redoStacks[vid] = []
+  const cx = capex && Object.fromEntries(Object.entries(capex).filter(([k]) => +k.split('|')[1] >= v.from && +k.split('|')[1] <= v.to))
+  set({ edits: { ...state.edits, [vid]: cur }, applied: { ...state.applied, [vid]: { ...state.applied[vid], [src]: now } }, ...(cx ? { versions: patchV(vid, { capex: cx }) } : {}), audit: log('Plan', Object.keys(now).length || (cx && Object.keys(cx).length) ? `Applied ${label}` : `Removed ${label}`, v.name, Object.entries(tot).slice(0, 200).map(([k, x]) => ({ what: k.split('|')[0], from: '', to: `${x < 0 ? '−' : '+'}${full(Math.abs(x))} ${k.split('|')[1]}` }))) })
+  return Object.keys(tot).length
 }
 export function stepHistory(vid: string, dir: 'undo' | 'redo') {
   const st = (dir === 'undo' ? undoStacks : redoStacks)[vid], x = st?.pop(); if (!x) return 0
@@ -260,7 +304,7 @@ export function createVersion(from: string, name: string, note: string, extra?: 
     for (const [c, x] of Object.entries(extra.fx)) fx[c as Ccy] = ((1 + (fx[c as Ccy] ?? 0) / 100) * (1 + x! / 100) - 1) * 100
     v.levers = { ...zeroLevers(extra.start), dso: (o?.dso ?? 0) + extra.dso, dio: (o?.dio ?? 0) + extra.dio, dpo: (o?.dpo ?? 0) + extra.dpo, capex: ((1 + (o?.capex ?? 0) / 100) * (1 + extra.capex / 100) - 1) * 100, rateBps: (o?.rateBps ?? 0) + extra.rateBps, fx }
   }
-  set({ versions: [v, ...state.versions], edits: { ...state.edits, [id]: edits }, audit: log('Version', extra ? 'Created version from scenario' : 'Created version', name, [{ what: 'Based on', from: '', to: src.name }]) })
+  set({ versions: [v, ...state.versions], edits: { ...state.edits, [id]: edits }, applied: state.applied[from] && !extra ? { ...state.applied, [id]: state.applied[from] } : state.applied, audit: log('Version', extra ? 'Created version from scenario' : 'Created version', name, [{ what: 'Based on', from: '', to: src.name }]) })
   return id
 }
 export function updateVersion(id: string, p: Partial<Pick<Version, 'name' | 'note' | 'locked'>>) {
@@ -283,29 +327,20 @@ export function deleteVersion(id: string) {
 
 /** Approval route. Preparers never approve their own request, so their role is replaced. */
 export function route(type: Request['type'], amount: number, by: RoleId): RoleId[] {
-  const lim = type === 'Journal' ? state.policy.journal : type === 'Capital' ? state.policy.capital : 0
+  const lim = type === 'Journal' ? state.policy.journal : type === 'Capital' || type === 'Discount' ? state.policy.capital : 0
   const r: RoleId[] = type === 'Version' || amount >= lim ? ['controller', 'cfo'] : ['controller']
   const f = r.filter(x => x !== by)
   return f.length ? f : ['cfo']
 }
-const nextId = (list: string[], prefix: string, pad: number) => prefix + String(Math.max(0, ...list.filter(x => x.startsWith(prefix)).map(x => +x.slice(prefix.length) || 0)) + 1).padStart(pad, '0')
-function newRequest(r: Pick<Request, 'type' | 'title' | 'ent' | 'amount' | 'ref' | 'case'>): Request[] {
-  const req: Request = { ...r, id: nextId(state.requests.map(x => x.id), 'REQ-', 3), by: state.me, at: new Date().toISOString(), status: 'Open', steps: route(r.type, r.amount, user().role).map(role => ({ role, status: 'Pending' })), comments: [] }
-  return [req, ...state.requests]
+export const nextId = (list: string[], prefix: string, pad: number) => prefix + String(Math.max(0, ...list.filter(x => x.startsWith(prefix)).map(x => +x.slice(prefix.length) || 0)) + 1).padStart(pad, '0')
+export function newRequest(r: Pick<Request, 'type' | 'title' | 'ent' | 'amount' | 'ref' | 'case' | 'rate'>, list = state.requests): Request[] {
+  const req: Request = { ...r, id: nextId(list.map(x => x.id), 'REQ-', 3), by: state.me, at: new Date().toISOString(), status: 'Open', steps: route(r.type, r.amount, user().role).map(role => ({ role, status: 'Pending' })), comments: [] }
+  return [req, ...list]
 }
 export function submitVersion(id: string) {
   need('version.manage'); const v = state.versions.find(x => x.id === id)!
   if (v.status !== 'Draft') throw new Denied(`${v.name} has already been submitted.`)
   set({ versions: patchV(id, { status: 'In review', locked: true }), requests: newRequest({ type: 'Version', title: `${v.name} for approval`, ent: 'GROUP', amount: 0, ref: id }), audit: log('Version', 'Submitted for approval', v.name, [{ what: 'Status', from: 'Draft', to: 'In review' }]) })
-}
-export function submitJournal(ent: string, desc: string, lines: JLine[], replace?: string): string {
-  need('journal.create', [ent])
-  const dr = lines.reduce((t, l) => t + l.dr, 0), cr = lines.reduce((t, l) => t + l.cr, 0)
-  if (lines.length < 2 || !dr || dr !== cr) throw new Denied('A journal needs at least two lines, with debits equal to credits.')
-  const id = replace ?? nextId(state.journals.map(j => j.id), 'JE-2611-', 3)
-  const j: Journal = { id, ent, month: LAST_ACTUAL, desc, lines, status: 'Pending', by: state.me, at: new Date().toISOString() }
-  set({ journals: [j, ...state.journals.filter(x => x.id !== id)], requests: newRequest({ type: 'Journal', title: desc, ent, amount: dr * RATES.ACT.avg[entity(ent).ccy][LAST_ACTUAL], ref: id }), audit: log('Journal', replace ? 'Resubmitted journal' : 'Submitted journal', `${id}, ${entity(ent).name}`, lines.map(l => ({ what: ACCT[l.acct].name, from: '', to: l.dr ? `Dr ${full(l.dr)}` : `Cr ${full(l.cr)}` }))) })
-  return id
 }
 export function submitCapital(ent: string, title: string, local: number, why: string) {
   need('capex.create', [ent]); const amount = local * RATES.ACT.avg[entity(ent).ccy][LAST_ACTUAL]
@@ -328,12 +363,15 @@ export function decide(id: string, d: 'Approved' | 'Rejected' | 'Returned', comm
   const at = new Date().toISOString(), i = r.steps.findIndex(s => s.status === 'Pending')
   const steps = r.steps.map((s, k) => (k === i ? { ...s, status: d, by: state.me, at, comment: comment.trim() || undefined } : s))
   const done = d === 'Approved' && i === r.steps.length - 1, status: Request['status'] = d === 'Approved' ? (done ? 'Approved' : 'Open') : d
+  const jn = state.journals.find(j => j.id === r.ref), posts = !!jn && state.gl.autopost && periodStatus(state.gl, jn.ent, jn.month) === 'Open'
   const p: Partial<State> = { requests: state.requests.map(x => (x.id === id ? { ...x, steps, status } : x)) }
   if (status !== 'Open') {
-    if (r.type === 'Journal') p.journals = state.journals.map(j => (j.id === r.ref ? { ...j, status: status === 'Approved' ? 'Posted' : (status as Journal['status']) } : j))
+    if (r.type === 'Journal') p.journals = state.journals.map(j => (j.id === r.ref ? { ...j, status: status === 'Approved' ? (posts ? 'Posted' : 'Approved') : (status as Journal['status']) } : j))
+    if (r.type === 'Discount' && status === 'Approved') p.crm = { ...state.crm, opps: state.crm.opps.map(o => (o.id === r.ref ? { ...o, discountOk: r.rate } : o)) }
+    if (r.type === 'Capital' && status === 'Approved') p.projects = state.projects.map(x => (x.name === r.title && x.ent === r.ent ? { ...x, status: 'Approved' as const } : x))
     if (r.type === 'Version') p.versions = patchV(r.ref, status === 'Approved' ? { status: 'Approved', locked: true } : { status: 'Draft', locked: false })
   }
-  p.audit = log(r.type === 'Journal' && done ? 'Journal' : 'Approval', r.type === 'Journal' && done ? 'Approved and posted journal' : done ? 'Approved' : d === 'Approved' ? 'Approved step' : d, `${r.id} ${r.title}`, comment.trim() ? [{ what: 'Comment', from: '', to: comment.trim() }] : undefined)
+  p.audit = log(r.type === 'Journal' && done ? 'Journal' : 'Approval', r.type === 'Journal' && done ? (posts ? 'Approved and posted journal' : 'Approved journal') : done ? 'Approved' : d === 'Approved' ? 'Approved step' : d, `${r.id} ${r.title}`, comment.trim() ? [{ what: 'Comment', from: '', to: comment.trim() }] : undefined)
   set(p)
 }
 export function withdraw(id: string) {

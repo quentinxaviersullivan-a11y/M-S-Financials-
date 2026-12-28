@@ -28,7 +28,7 @@ export function Seg<T extends string>({ value, onChange, items, label }: { value
 export const Find = ({ value, onChange, placeholder, width }: { value: string; onChange: (v: string) => void; placeholder: string; width?: number }) =>
   <div className="find" style={width ? { width } : undefined}><Search size={14} /><input className="in" type="search" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} /></div>
 export const Avatar = ({ id, sm }: { id: string; sm?: boolean }) => <i className={`av ${sm ? 'sm' : ''}`} style={{ fontStyle: 'normal' }} aria-hidden>{userName(id).split(' ').map(x => x[0]).join('').slice(0, 2)}</i>
-const TONE: Record<string, string> = { Approved: 'good', Posted: 'good', Open: 'info', Pending: 'warn', 'In review': 'warn', Returned: 'warn', Rejected: 'bad', Draft: 'info' }
+const TONE: Record<string, string> = { Approved: 'good', Posted: 'good', Open: 'info', Pending: 'warn', 'In review': 'warn', Returned: 'warn', Rejected: 'bad', Draft: 'info', Withdrawn: '' }
 export const Status = ({ s }: { s: string }) => <span className={`tag ${TONE[s] ?? ''}`}>{s}</span>
 export const Empty = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => <div className="empty"><strong>{title}</strong>{children && <span>{children}</span>}{action}</div>
 
@@ -117,3 +117,21 @@ export const exportItems = (name: string, sheets: () => Sheet[]): MenuItem[] => 
 }
 export const ExportBtn = ({ name, sheets }: { name: string; sheets: () => Sheet[] }) => <button className="btn" aria-haspopup="menu" onClick={e => openMenu(e, exportItems(name, sheets))}>Export</button>
 export async function copyText(t: string) { try { await navigator.clipboard.writeText(t); toast('Copied') } catch { toast('Copying is blocked in this browser.', 'bad') } }
+
+// ---------- form parts ----------
+export const Lab = ({ n, hint, children, span }: { n: string; hint?: ReactNode; children: ReactNode; span?: number }) => <label className="lab" style={span ? { gridColumn: `span ${span}` } : undefined}><span>{n}</span>{children}{hint && <small>{hint}</small>}</label>
+/** A number box that keeps what is typed until it loses focus. */
+export function NumIn({ value, onChange, label, dp = 0, disabled, suffix, min }: { value: number; onChange: (n: number) => void; label: string; dp?: number; disabled?: boolean; suffix?: string; min?: number }) {
+  const [t, setT] = useState<string | null>(null), show = value ? value.toLocaleString('en-US', { maximumFractionDigits: dp }) : value === 0 ? '0' : ''
+  const done = () => { if (t === null) return; const n = parseFloat(t.replace(/[,\s]/g, '')); setT(null); if (!t.trim()) return onChange(0); if (!Number.isFinite(n) || (min !== undefined && n < min)) return toast(`${label}: enter ${min !== undefined ? `a number of ${min} or more` : 'a number'}.`, 'bad'); if (n !== value) onChange(n) }
+  return <span className="nin"><input className="in r" inputMode="decimal" aria-label={label} disabled={disabled} value={t ?? show} onFocus={e => e.target.select()} onChange={e => setT(e.target.value)} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') done() }} />{suffix && <i>{suffix}</i>}</span>
+}
+export const Tabs = <T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { id: T; label: string }[] }) => <div className="tabs" role="tablist">{items.map(i => <button key={i.id} role="tab" aria-selected={i.id === value} className={i.id === value ? 'on' : ''} onClick={() => onChange(i.id)}>{i.label}</button>)}</div>
+/** Sortable columns for ordinary record tables */
+export function useSort<T>(rows: T[], get: Record<string, (r: T) => string | number>, first: [string, 1 | -1]) {
+  const [s, setS] = useState(first), g = get[s[0]], st = useRef(s); st.current = s
+  const out = [...rows].sort((a, b) => { const x = g(a), y = g(b); return (x < y ? -1 : x > y ? 1 : 0) * s[1] })
+  // One component identity for the life of the table, so a sorted heading keeps keyboard focus.
+  const H = useRef(({ id, children, n }: { id: string; children: ReactNode; n?: boolean }) => { const [k, d] = st.current, on = k === id; return <th className={n ? 'n' : ''} aria-sort={on ? (d > 0 ? 'ascending' : 'descending') : undefined}><button onClick={() => setS([id, st.current[0] === id ? (-st.current[1] as 1 | -1) : n ? -1 : 1])}>{children}{on && <span aria-hidden>{d > 0 ? '↑' : '↓'}</span>}</button></th> }).current
+  return { rows: out, H }
+}

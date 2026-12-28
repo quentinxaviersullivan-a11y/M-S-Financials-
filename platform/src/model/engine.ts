@@ -6,7 +6,7 @@
  * Entities are then translated by the current-rate method (flows at average, balances at
  * closing, capital at historic rates) and summed. The translation reserve is the balancing item.
  */
-import { ACCOUNTS, ACCT, Basis, basisMonths, Ccy, entity, INPUTS, JE_BS, LAST_ACTUAL, N, RATIOS, Region } from './dims'
+import { ACCOUNTS, ACCT, Basis, basisMonths, Ccy, entity, INPUTS, isDebitNormal, JE_BS, LAST_ACTUAL, N, RATIOS, Region } from './dims'
 import { Drivers, drivers, PROF, Rates, RATES, RATES_PY, Seed, seedGrid } from './seed'
 
 export interface Levers {
@@ -26,10 +26,19 @@ export interface Version {
   /** editable and reported window */ from: number; to: number
   status: VStatus; locked: boolean; owner: string; created: string; note: string
   levers?: Levers
+  /** Capital projects added to the version's investment, keyed `entity|month`, in functional currency */
+  capex?: Record<string, number>
 }
 export type Edits = Record<string, Record<string, number>>
-export interface JLine { acct: string; dr: number; cr: number; memo?: string }
-export interface Journal { id: string; ent: string; month: number; desc: string; lines: JLine[]; status: 'Pending' | 'Posted' | 'Rejected' | 'Returned'; by: string; at: string; reversing?: boolean }
+/** dr and cr are in the entity's functional currency; edr and ecr are in the currency entered. */
+export interface JLine { acct: string; dr: number; cr: number; memo?: string; cc?: string; prod?: string; ic?: string; proj?: string; edr?: number; ecr?: number }
+export type JStatus = 'Draft' | 'Pending' | 'Approved' | 'Posted' | 'Rejected' | 'Returned'
+export interface Journal { id: string; ent: string; month: number; desc: string; lines: JLine[]; status: JStatus; by: string; at: string
+  batch?: string; cat?: string; src?: string; ccy?: Ccy; rateType?: 'Corporate' | 'Spot' | 'User'; rate?: number; ref?: string; note?: string; control?: number
+  /** month to reverse into, the journal this one reverses, and the journal that reversed this one */
+  revMonth?: number; revOf?: string; revBy?: string
+  /** the partner entity's side of an intercompany journal */
+  icRef?: string }
 
 export interface ModelState { versions: Version[]; edits: Edits; journals: Journal[]; currentFc: string }
 /** Series ids: a version id, or 'LIVE' = actuals to date plus the current forecast. */
@@ -46,8 +55,7 @@ export function resolveVersion(s: ModelState, id: string): Version {
 function journalEffects(s: ModelState, ent: string) {
   const pl: Record<string, number> = {}, bs: Record<string, number> = {}
   for (const j of s.journals) if (j.status === 'Posted' && j.ent === ent) for (const l of j.lines) {
-    const debit = JE_BS.includes(l.acct) ? ['AR', 'INV', 'PRE'].includes(l.acct) : ACCT[l.acct].sign === -1
-    const amt = debit ? l.dr - l.cr : l.cr - l.dr, t = JE_BS.includes(l.acct) ? bs : pl, k = `${l.acct}|${j.month}`
+    const amt = isDebitNormal(l.acct) ? l.dr - l.cr : l.cr - l.dr, t = ACCT[l.acct].stmt === 'BS' ? bs : pl, k = `${l.acct}|${j.month}`
     t[k] = (t[k] ?? 0) + amt
   }
   return { pl, bs }
@@ -100,7 +108,7 @@ export function entityLocal(s: ModelState, v: Version, ent: string, extra?: Leve
     const r = (c[a] = arr())
     for (let m = 0; m < N; m++) r[m] = inputValue(s, v, ent, a, m) * leverMult(L[0], ent, a, m) * leverMult(L[1], ent, a, m) + (m <= actTo ? je.pl[`${a}|${m}`] ?? 0 : 0)
   }
-  const flowIds = ['INT_EXP', 'INT_INC', 'TAX', 'X_NI', 'X_DA', 'X_AR', 'X_INV', 'X_PRE', 'X_AP', 'X_ACC', 'X_DEF', 'X_CPX', 'X_INTG', 'X_DEBT', 'X_DIV', 'X_FX', 'CASH', 'AR', 'INV', 'PRE', 'PPE', 'INTG', 'GW', 'AP', 'ACC', 'DEF', 'STD', 'LTD', 'CAP', 'RE', 'CTA']
+  const flowIds = ['INT_EXP', 'INT_INC', 'TAX', 'X_NI', 'X_DA', 'X_AR', 'X_INV', 'X_PRE', 'X_AP', 'X_ACC', 'X_DEF', 'X_CPX', 'X_INTG', 'X_DEBT', 'X_EQ', 'X_DIV', 'X_FX', 'CASH', 'AR', 'INV', 'PRE', 'PPE', 'INTG', 'GW', 'AP', 'ACC', 'DEF', 'STD', 'LTD', 'CAP', 'RE', 'CTA']
   for (const k of flowIds) c[k] = arr()
 
   const p = PROF[ent], M = 1e6
@@ -115,6 +123,7 @@ export function entityLocal(s: ModelState, v: Version, ent: string, extra?: Leve
   }
   const drv = (m: number): Drivers => {
     const d = { ...drivers(m <= actTo ? 'ACT' : v.seed, ent, m) }
+    if (m > actTo) d.capex += v.capex?.[`${ent}|${m}`] ?? 0
     for (const l of L) if (l && m >= l.start) {
       const ramp = Math.min(1, (m - l.start + 1) / 3) // working-capital changes phase in over a quarter
       d.dso += l.dso * ramp; d.dio += l.dio * ramp; d.dpo += l.dpo * ramp; d.capex *= 1 + l.capex / 100; d.rate += l.rateBps / 1e4
@@ -125,28 +134,33 @@ export function entityLocal(s: ModelState, v: Version, ent: string, extra?: Leve
   let pr: Record<string, number> = { CASH: p.cash * M }
   for (const k of JE_BS) pr[k] = (b0 as any)[k] * .985
   pr.PPE = p.rev * M * .41; pr.INTG = p.rev * M * .062
-  const gw = p.rev * M * .13; pr.STD = p.debt * M * .12; pr.LTD = p.debt * M * .88
-  const cap = p.rev * M * .11
+  let gw = p.rev * M * .13; pr.STD = p.debt * M * .12; pr.LTD = p.debt * M * .88
+  let cap = p.rev * M * .11
   let re = pr.CASH + pr.AR + pr.INV + pr.PRE + pr.PPE + pr.INTG + gw - pr.AP - pr.ACC - pr.DEF - pr.STD - pr.LTD - cap
   const adj: Record<string, number> = {}
   for (let m = 0; m < N; m++) {
     const d = drv(m), b: Record<string, number> = bal(m, d)
     if (m <= actTo) for (const k of JE_BS) adj[k] = (adj[k] ?? 0) + (je.bs[`${k}|${m}`] ?? 0)
     for (const k of JE_BS) b[k] += adj[k] ?? 0
-    const ie = (pr.STD + pr.LTD) * d.rate / 12, ii = Math.max(0, pr.CASH) * d.rate * .38 / 12
+    // Cash needs no entry of its own: a balanced journal moves cash by whatever its other lines don't absorb.
+    const J = (a: string) => (m <= actTo ? je.bs[`${a}|${m}`] ?? 0 : 0), JP = (a: string) => (m <= actTo ? je.pl[`${a}|${m}`] ?? 0 : 0)
+    const ie0 = (pr.STD + pr.LTD) * d.rate / 12, ii0 = Math.max(0, pr.CASH) * d.rate * .38 / 12, ie = ie0 + JP('INT_EXP'), ii = ii0 + JP('INT_INC')
     const opInc = (f: (a: string) => number) => revA.reduce((t, a) => t + f(a), 0) - [...cogA, ...opA, 'DEP', 'AMO'].reduce((t, a) => t + f(a), 0)
     // The booked tax charge does not move with an adjusting journal until the provision is next run.
-    const tax = Math.max(0, (opInc(a => base(a, m)) - ie + ii) * p.etr)
+    const tax = Math.max(0, (opInc(a => base(a, m)) - ie0 + ii0) * p.etr) + JP('TAX')
     const ni = opInc(a => c[a][m]) - ie + ii - tax, da = c.DEP[m] + c.AMO[m]
     c.INT_EXP[m] = ie; c.INT_INC[m] = ii; c.TAX[m] = tax
     c.X_NI[m] = ni; c.X_DA[m] = da
     c.X_AR[m] = pr.AR - b.AR; c.X_INV[m] = pr.INV - b.INV; c.X_PRE[m] = pr.PRE - b.PRE
     c.X_AP[m] = b.AP - pr.AP; c.X_ACC[m] = b.ACC - pr.ACC; c.X_DEF[m] = b.DEF - pr.DEF
-    c.X_CPX[m] = -d.capex; c.X_INTG[m] = -d.intg; c.X_DEBT[m] = d.dDebt; c.X_DIV[m] = -d.div
+    // A journal's depreciation charge is non-cash; only what it doesn't take from the asset counts as investment.
+    c.X_CPX[m] = -d.capex - J('PPE') - JP('DEP'); c.X_INTG[m] = -d.intg - J('INTG') - J('GW') - JP('AMO')
+    c.X_DEBT[m] = d.dDebt + J('STD') + J('LTD'); c.X_EQ[m] = J('CAP'); c.X_DIV[m] = -d.div + J('RE')
+    gw += J('GW'); cap += J('CAP')
     let cash = pr.CASH
     for (const [k] of [...ACCT.CFO.of!, ...ACCT.CFI.of!, ...ACCT.CFF.of!]) cash += c[k][m]
-    re += ni - d.div
-    pr = { CASH: cash, ...b, PPE: pr.PPE + d.capex - c.DEP[m], INTG: pr.INTG + d.intg - c.AMO[m], STD: pr.STD, LTD: pr.LTD + d.dDebt }
+    re += ni - d.div + J('RE')
+    pr = { CASH: cash, ...b, PPE: pr.PPE + d.capex - base('DEP', m) + J('PPE'), INTG: pr.INTG + d.intg - base('AMO', m) + J('INTG'), STD: pr.STD + J('STD'), LTD: pr.LTD + d.dDebt + J('LTD') }
     for (const k in pr) c[k][m] = pr[k]
     c.GW[m] = gw; c.CAP[m] = cap; c.RE[m] = re
   }
@@ -188,6 +202,23 @@ export function translate(local: Cube, ccy: Ccy, rep: Ccy, r: Rates): Cube {
   return c
 }
 
+/** Remove intercompany receivables and payables where both sides are posted and both entities are in view. */
+function eliminate(s: ModelState, v: Version, c: Cube, ents: string[], rep: Ccy, r: Rates) {
+  const actTo = Math.min(v.through, LAST_ACTUAL); let any = false
+  for (const j of s.journals) {
+    if (j.status !== 'Posted' || !j.icRef || j.month > actTo || !ents.includes(j.ent) || s.journals.find(x => x.id === j.icRef)?.status !== 'Posted') continue
+    const k = entity(j.ent).ccy
+    for (const l of j.lines) {
+      if (!l.ic || !ents.includes(l.ic) || (l.acct !== 'AR' && l.acct !== 'AP')) continue
+      any = true
+      const amt = l.acct === 'AR' ? l.dr - l.cr : l.cr - l.dr, flow = amt * r.avg[k][j.month] / r.avg[rep][j.month] * (l.acct === 'AR' ? -1 : 1)
+      c[l.acct === 'AR' ? 'X_AR' : 'X_AP'][j.month] -= flow; c.X_FX[j.month] += flow
+      for (let m = j.month; m < N; m++) { const x = amt * r.close[k][m] / r.close[rep][m]; c[l.acct][m] -= x; c.CTA[m] += l.acct === 'AR' ? -x : x }
+    }
+  }
+  if (any) sumFormulas(c)
+}
+
 // ---------- cached queries ----------
 let memo = new Map<string, Cube>(), stamp: any[] = []
 function fresh(s: ModelState) {
@@ -208,6 +239,7 @@ export function cube(s: ModelState, ver: string, ents: string[], rep: Ccy | 'LOC
       const t = rep === 'LOCAL' ? loc : translate(loc, entity(e).ccy, rep, ratesFor(s, v, rs, extra))
       for (const k in out) for (let m = 0; m < out[k].length; m++) out[k][m] += t[k][m]
     }
+    if (rep !== 'LOCAL' && ents.length > 1) eliminate(s, v, out, ents, rep, ratesFor(s, v, rs, extra))
     return out
   })
 }

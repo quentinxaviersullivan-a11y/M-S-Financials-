@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftRight, BookOpen, Building2, ChartSpline, ClipboardCheck, FileClock, GitCompareArrows, History, Landmark, LayoutDashboard, Menu as MenuIcon, Moon, PanelLeft, Search, Settings2, ShieldCheck, Sun, Table, Tags, UserRound } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, Boxes, Building2, CalendarCheck, ChartSpline, ChevronDown, Columns3, Contact, FileSpreadsheet, HardHat, LayoutGrid, ListTree, NotebookPen, Repeat, Scale3d, SlidersHorizontal, Users, ClipboardCheck, FileClock, GitCompareArrows, History, Landmark, LayoutDashboard, Menu as MenuIcon, Moon, PanelLeft, Search, Settings2, ShieldCheck, Sun, Table, Tags, UserRound } from 'lucide-react'
 import { ACCOUNTS, Basis, BASES, Ccy, ENTITIES, monthLabel, REGIONS, REPORT_CCYS, range, yearOf, LAST_ACTUAL, basisMonths, basisLabel } from '../model/dims'
 import { LIVE } from '../model/engine'
 import { Scale } from '../lib/format'
@@ -18,7 +18,20 @@ import { Treasury } from '../pages/Treasury'
 import { Audit } from '../pages/Audit'
 import { Access } from '../pages/Access'
 import { Preferences } from '../pages/Preferences'
+import { Journals } from '../pages/Journals'
+import { Recurring } from '../pages/Recurring'
+import { Trial } from '../pages/Trial'
+import { Close } from '../pages/Close'
+import { ChartOfAccounts } from '../pages/Accounts'
+import { Models } from '../pages/Models'
+import { Workforce } from '../pages/Workforce'
+import { Projects } from '../pages/Projects'
+import { Pipeline } from '../pages/Pipeline'
+import { Customers, SalesSetup } from '../pages/Customers'
+import { Reports } from '../pages/Reports'
+import { Dashboards } from '../pages/Dashboards'
 
+const GROUPS = ['Report', 'Plan', 'Accounting', 'Customers', 'Control', 'Administer']
 interface Page { id: string; name: string; icon: ReactNode; el: () => JSX.Element; group: string; ctx?: string[]; perm?: Perm; keys?: string }
 const I = { size: 16, strokeWidth: 1.8 }
 const ALL = ['ent', 'period', 'basis', 'cmp', 'ccy', 'scale']
@@ -27,11 +40,24 @@ export const PAGES: Page[] = [
   { id: 'statements', name: 'Statements', icon: <Table {...I} />, el: Statements, group: 'Report', ctx: ALL, keys: 'g s' },
   { id: 'variance', name: 'Variance', icon: <GitCompareArrows {...I} />, el: Variance, group: 'Report', ctx: ALL, keys: 'g v' },
   { id: 'treasury', name: 'Treasury and currency', icon: <Landmark {...I} />, el: Treasury, group: 'Report', ctx: ['ent', 'period', 'ccy', 'scale'], keys: 'g t' },
+  { id: 'dashboards', name: 'Dashboards', icon: <LayoutGrid {...I} />, el: Dashboards, group: 'Report', ctx: ALL, keys: 'g d' },
+  { id: 'reports', name: 'Report builder', icon: <FileSpreadsheet {...I} />, el: Reports, group: 'Report', ctx: ['ent', 'period', 'ccy', 'scale'], keys: 'g b' },
   { id: 'planning', name: 'Planning grid', icon: <ChartSpline {...I} />, el: Planning, group: 'Plan', keys: 'g p' },
   { id: 'scenarios', name: 'Scenarios', icon: <ArrowLeftRight {...I} />, el: Scenarios, group: 'Plan', ctx: ['ent', 'ccy', 'scale'], keys: 'g c' },
   { id: 'versions', name: 'Versions', icon: <Tags {...I} />, el: Versions, group: 'Plan', ctx: ['ent', 'ccy', 'scale'], keys: 'g r' },
+  { id: 'models', name: 'Model builder', icon: <Boxes {...I} />, el: Models, group: 'Plan', keys: 'g m' },
+  { id: 'workforce', name: 'Workforce', icon: <Users {...I} />, el: Workforce, group: 'Plan', ctx: ['ent'], keys: 'g w' },
+  { id: 'projects', name: 'Capital projects', icon: <HardHat {...I} />, el: Projects, group: 'Plan', ctx: ['ent'], keys: 'g x' },
+  { id: 'journals', name: 'Journals', icon: <NotebookPen {...I} />, el: Journals, group: 'Accounting', keys: 'g j' },
+  { id: 'recurring', name: 'Recurring and allocations', icon: <Repeat {...I} />, el: Recurring, group: 'Accounting' },
+  { id: 'ledger', name: 'Ledger entries', icon: <BookOpen {...I} />, el: Ledger, group: 'Accounting', ctx: ['ent', 'ccy'], keys: 'g l' },
+  { id: 'trial', name: 'Trial balance', icon: <Scale3d {...I} />, el: Trial, group: 'Accounting', keys: 'g y' },
+  { id: 'close', name: 'Period close', icon: <CalendarCheck {...I} />, el: Close, group: 'Accounting', keys: 'g e' },
+  { id: 'accounts', name: 'Chart of accounts', icon: <ListTree {...I} />, el: ChartOfAccounts, group: 'Accounting' },
+  { id: 'pipeline', name: 'Pipeline', icon: <Columns3 {...I} />, el: Pipeline, group: 'Customers', keys: 'g i' },
+  { id: 'customers', name: 'Accounts and leads', icon: <Contact {...I} />, el: Customers, group: 'Customers', keys: 'g u' },
+  { id: 'salessetup', name: 'Sales set-up', icon: <SlidersHorizontal {...I} />, el: SalesSetup, group: 'Customers' },
   { id: 'approvals', name: 'Approvals', icon: <ClipboardCheck {...I} />, el: Approvals, group: 'Control', keys: 'g a' },
-  { id: 'ledger', name: 'Ledger and journals', icon: <BookOpen {...I} />, el: Ledger, group: 'Control', ctx: ['ent', 'ccy'], keys: 'g l' },
   { id: 'audit', name: 'Audit history', icon: <History {...I} />, el: Audit, group: 'Control', perm: 'audit.view', keys: 'g h' },
   { id: 'access', name: 'Roles and access', icon: <ShieldCheck {...I} />, el: Access, group: 'Administer', perm: 'access.manage' },
   { id: 'preferences', name: 'Data and preferences', icon: <Settings2 {...I} />, el: Preferences, group: 'Administer' },
@@ -80,7 +106,7 @@ export function App() {
   const isDark = dark(s.theme)
   return <div className={`app ${s.navSlim ? 'slim' : ''} ${u.navOpen ? 'navopen' : ''}`}>
     <aside className="side"><div className="brand"><i style={{ fontStyle: 'normal' }}>M&amp;S</i><span className={s.navSlim ? 'sr' : ''}>Financials</span></div>
-      <nav aria-label="Main">{['Report', 'Plan', 'Control', 'Administer'].map(gr => <div key={gr}><h2>{gr}</h2>{pages.filter(p => p.group === gr).map(p => <a key={p.id} href={'#' + p.id} className={`navi ${p === page ? 'on' : ''}`} aria-current={p === page ? 'page' : undefined} title={s.navSlim ? p.name : undefined} aria-label={p.name}>{p.icon}<span>{p.name}</span>{p.id === 'approvals' && mine > 0 && <b title={`${mine} awaiting you`}>{mine}</b>}</a>)}</div>)}</nav>
+      <nav aria-label="Main">{GROUPS.map(gr => <div key={gr}><h2><button className="navh" aria-expanded={s.navSlim || !s.navShut.includes(gr)} onClick={() => set({ navShut: s.navShut.includes(gr) ? s.navShut.filter(x => x !== gr) : [...s.navShut, gr] })}>{gr}<ChevronDown size={12} /></button></h2>{pages.filter(p => p.group === gr && (s.navSlim || !s.navShut.includes(gr) || p === page)).map(p => <a key={p.id} href={'#' + p.id} className={`navi ${p === page ? 'on' : ''}`} aria-current={p === page ? 'page' : undefined} title={s.navSlim ? p.name : undefined} aria-label={p.name}>{p.icon}<span>{p.name}</span>{p.id === 'approvals' && mine > 0 && <b title={`${mine} awaiting you`}>{mine}</b>}</a>)}</div>)}</nav>
       <footer><button className="navi" onClick={() => (innerWidth <= 760 ? setUI({ navOpen: false }) : set({ navSlim: !s.navSlim }))} aria-label={s.navSlim ? 'Expand navigation' : 'Collapse navigation'} title={s.navSlim ? 'Expand navigation ([)' : undefined}><PanelLeft {...I} /><span>Collapse</span></button></footer></aside>
     <div className="scrim" onClick={() => setUI({ navOpen: false })} />
     <div className="main">
@@ -90,7 +116,7 @@ export function App() {
         <button className="btn icon ghost" aria-label={isDark ? 'Use light theme' : 'Use dark theme'} title={isDark ? 'Use light theme' : 'Use dark theme'} onClick={() => set({ theme: isDark ? 'light' : 'dark' })}>{isDark ? <Sun size={16} /> : <Moon size={16} />}</button>
         <button className="who" aria-haspopup="menu" aria-label={`Viewing as ${me.name}. Switch user`} onClick={e => openMenu(e, [{ head: 'View as (demonstration sign-in)' }, ...s.users.map(x => ({ label: `${x.name}, ${roleName(x.role)}`, icon: <UserRound size={14} />, on: x.id === s.me, run: () => switchUser(x.id) }))])}><Avatar id={me.id} /><span><strong>{me.name}</strong><small>{roleName(me.role)}</small></span></button></div>
       {page.ctx && allowed ? <ContextBar show={page.ctx} /> : <div />}
-      <main ref={main} key={page.id + s.me} className={`page ${['statements', 'planning', 'ledger', 'audit', 'variance', 'approvals'].includes(page.id) ? 'fill' : ''} ${['variance', 'approvals'].includes(page.id) ? 'stackable' : ''}`}>
+      <main ref={main} key={page.id + s.me} className={`page ${['statements', 'planning', 'ledger', 'audit', 'variance', 'approvals', 'models', 'trial', 'close', 'accounts', 'pipeline', 'customers', 'salessetup', 'reports'].includes(page.id) ? 'fill' : ''} ${['variance', 'approvals', 'models', 'reports'].includes(page.id) ? 'stackable' : ''}`}>
         <div className="printhead">M&amp;S Financials. {page.name}. {basisLabel(s.ctx.basis, s.ctx.period)}, {s.ctx.ccy}. Demonstration data.</div>
         {allowed ? <El /> : <Empty title={`${page.name} isn’t available to your role`} action={<button className="btn" onClick={() => nav('overview')}>Go to overview</button>}>An access administrator can grant it under Roles and access.</Empty>}
       </main>
@@ -109,13 +135,20 @@ function Palette({ pages }: { pages: Page[] }) {
     const ok = (p: Perm) => can(p, s), months = basisMonths(s.ctx.basis, s.ctx.period), sc = scopeOf(s)
     return [
       ...pages.map(p => ({ id: p.id, group: 'Go to', label: p.name, hint: p.keys, icon: p.icon, run: () => nav(p.id) })),
-      ...(ok('journal.create') ? [{ id: 'nj', group: 'Actions', label: 'New adjusting journal', icon: <BookOpen {...ic} />, run: () => nav('ledger', 'new') }] : []),
+      ...(ok('journal.create') ? [{ id: 'nj', group: 'Actions', label: 'New journal', words: 'adjusting entry post', icon: <NotebookPen {...ic} />, run: () => nav('journals', 'new') }] : []),
+      ...(ok('workforce.edit') ? [{ id: 'np', group: 'Actions', label: 'New position', words: 'hire headcount', icon: <Users {...ic} />, run: () => nav('workforce', 'new') }, { id: 'nx', group: 'Actions', label: 'New capital project', words: 'capex investment', icon: <HardHat {...ic} />, run: () => nav('projects', 'new') }] : []),
+      ...(ok('crm.edit') ? [{ id: 'no', group: 'Actions', label: 'New opportunity', words: 'deal sale', icon: <Columns3 {...ic} />, run: () => nav('pipeline', 'new') }] : []),
+      ...(ok('report.edit') ? [{ id: 'nr', group: 'Actions', label: 'New report', icon: <FileSpreadsheet {...ic} />, run: () => nav('reports', 'new') }, { id: 'nd', group: 'Actions', label: 'New dashboard', icon: <LayoutGrid {...ic} />, run: () => nav('dashboards', 'new') }] : []),
       ...(ok('capex.create') ? [{ id: 'nc', group: 'Actions', label: 'New capital request', icon: <ClipboardCheck {...ic} />, run: () => nav('approvals', 'new') }] : []),
       ...(ok('version.manage') ? [{ id: 'nv', group: 'Actions', label: 'New forecast version', icon: <Tags {...ic} />, run: () => nav('versions', 'new') }] : []),
       ...(ok('scenario.edit') ? [{ id: 'ns', group: 'Actions', label: 'New scenario', icon: <ArrowLeftRight {...ic} />, run: () => nav('scenarios', 'new') }] : []),
       { id: 'th', group: 'Actions', label: dark(s.theme) ? 'Use light theme' : 'Use dark theme', icon: <Moon {...ic} />, words: 'dark light mode', run: () => set({ theme: dark(s.theme) ? 'light' : 'dark' }) },
       { id: 'dn', group: 'Actions', label: s.density === 'compact' ? 'Use comfortable rows' : 'Use compact rows', words: 'density', icon: <Table {...ic} />, run: () => set({ density: s.density === 'compact' ? 'comfortable' : 'compact' }) },
       ...s.requests.filter(r => r.status === 'Open').map(r => ({ id: r.id, group: 'Requests', label: r.title, hint: r.id, icon: <ClipboardCheck {...ic} />, run: () => nav('approvals', r.id) })),
+      ...s.journals.filter(j => sc.includes(j.ent)).map(j => ({ id: 'j' + j.id, group: 'Journals', label: j.desc, hint: j.id, icon: <NotebookPen {...ic} />, run: () => nav('journals', j.id) })),
+      ...s.crm.opps.filter(o => sc.includes(o.ent)).map(o => ({ id: 'o' + o.id, group: 'Opportunities', label: o.name, hint: s.crm.accounts.find(a => a.id === o.acc)?.name, icon: <Columns3 {...ic} />, run: () => nav('pipeline', o.id) })),
+      ...s.crm.accounts.filter(a => sc.includes(a.ent)).map(a => ({ id: 'q' + a.id, group: 'Customers', label: a.name, hint: a.industry, icon: <Contact {...ic} />, run: () => nav('customers', { acc: a.id }) })),
+      ...s.reports.map(r => ({ id: 'p' + r.id, group: 'Reports', label: r.name, icon: <FileSpreadsheet {...ic} />, run: () => nav('reports', r.id) })),
       ...ACCOUNTS.map(a => ({ id: 'a' + a.id, group: 'Accounts', label: a.name, hint: a.code ?? { IS: 'Income statement', BS: 'Balance sheet', CF: 'Cash flow' }[a.stmt], icon: <FileClock {...ic} />, words: (a.code ?? '') + ' drill', run: () => setUI({ drill: [{ acct: a.id, ent: s.ctx.ent, months, ver: LIVE, label: basisLabel(s.ctx.basis, s.ctx.period) }] }) })),
       ...ENTITIES.filter(e => sc.includes(e.id)).map(e => ({ id: 'e' + e.id, group: 'Entities', label: e.name, hint: e.legal, words: e.legal + e.iso, icon: <Building2 {...ic} />, run: () => setCtx({ ent: e.id }) })),
       ...REGIONS.filter(r => ENTITIES.filter(e => e.region === r.id).every(e => sc.includes(e.id))).map(r => ({ id: 'r' + r.id, group: 'Entities', label: `${r.name} region`, icon: <Building2 {...ic} />, run: () => setCtx({ ent: r.id }) })),

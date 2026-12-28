@@ -142,8 +142,9 @@ add('CF', 'X_DEF', 'Change in deferred revenue', 1, { parent: 'CFO' })
 add('CF', 'CFI', 'Cash from investing', 1, { of: [['X_CPX', 1], ['X_INTG', 1]], total: true })
 add('CF', 'X_CPX', 'Capital expenditure', 1, { parent: 'CFI' })
 add('CF', 'X_INTG', 'Capitalised development', 1, { parent: 'CFI' })
-add('CF', 'CFF', 'Cash from financing', 1, { of: [['X_DEBT', 1], ['X_DIV', 1]], total: true })
+add('CF', 'CFF', 'Cash from financing', 1, { of: [['X_DEBT', 1], ['X_EQ', 1], ['X_DIV', 1]], total: true })
 add('CF', 'X_DEBT', 'Net borrowings', 0, { parent: 'CFF' })
+add('CF', 'X_EQ', 'Share capital issued', 0, { parent: 'CFF' })
 add('CF', 'X_DIV', 'Dividends paid', 0, { parent: 'CFF' })
 add('CF', 'X_FX', 'Currency effect on cash', 0)
 add('CF', 'NETC', 'Net change in cash', 1, { of: [['CFO', 1], ['CFI', 1], ['CFF', 1], ['X_FX', 1]], total: true })
@@ -152,10 +153,12 @@ add('CF', 'FCF', 'Free cash flow (memo)', 1, { of: [['CFO', 1], ['CFI', 1]] })
 export const ACCOUNTS = A
 export const ACCT: Record<string, Acct> = Object.fromEntries(A.map(a => [a.id, a]))
 export const INPUTS = A.filter(a => a.input).map(a => a.id)
-/** Balance-sheet accounts an adjusting journal may post to; the engine carries these forward. */
+/** Working-capital balances driven by operating ratios; journals adjust them and carry forward. */
 export const JE_BS = ['AR', 'INV', 'PRE', 'AP', 'ACC', 'DEF']
-export const JE_ACCTS = [...INPUTS, ...JE_BS]
-export const isDebitNormal = (id: string) => ACCT[id].stmt === 'BS' ? ['AR', 'INV', 'PRE'].includes(id) : ACCT[id].sign === -1
+/** Every account a journal may post to. The translation reserve is calculated, so it is excluded. */
+export const POSTABLE = A.filter(a => a.code && a.id !== 'CTA').map(a => a.id)
+export const isDebitNormal = (id: string) => ACCT[id].stmt === 'BS' ? ['CASH', 'AR', 'INV', 'PRE', 'PPE', 'INTG', 'GW'].includes(id) : ACCT[id].sign === -1
+export const byCode = (code: string) => A.find(a => a.code === code)
 /** Input leaves beneath any income-statement line, with the sign each contributes. */
 export function leavesOf(id: string, s: 1 | -1 = 1): [string, 1 | -1][] {
   const a = ACCT[id]
